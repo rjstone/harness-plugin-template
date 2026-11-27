@@ -1,22 +1,25 @@
 # TODO
 
-Open work for the harness plugin template. The layout is proposed in
-[`docs/LAYOUT-PROPOSAL.md`](docs/LAYOUT-PROPOSAL.md). Done items are removed (the history is in
+Open work for the harness plugin template. The layout is documented in
+[`AGENTS.md`](AGENTS.md). Done items are removed (the history is in
 git).
 
-## Build the template
+## Follow-ups from the first build
 
-- [ ] `plugin.config.json` and `scripts/build.ts` (TypeScript, Node ≥ 22.18, erasable syntax, no
-  dependencies) writing every generated file, with `--check`.
-- [ ] `tsconfig.json` (strict, `erasableSyntaxOnly`) and `npm run typecheck`.
-- [ ] Example skill in `skills/`, `assets/icon.png`, `README.md` with the install table.
-- [ ] `.github/workflows/check.yml`, `release.yml` (git-cliff), optional `notify-marketplace.yml`.
-- [ ] `AGENTS.md` (dev instructions; Devin loads it as a rule, accepted) and `CLAUDE.md`
-  (`@AGENTS.md`).
+- [ ] Validate `plugin.json` and `mcp.json` against vendored Agent Plugins 1.0 JSON schemas in
+  CI (the generator only checks the config today).
+- [ ] Add `agy plugin validate --strict .` (Antigravity) and `hermes plugins validate` to
+  `check.yml` once they install on a CI runner.
+- [ ] Antigravity's key for an HTTP MCP server (`serverUrl` is a guess) and Gemini's
+  (`httpUrl`): confirm before shipping an HTTP server.
+- [ ] Example optional parts as a second fixture or a docs page: an agent, a Claude hook with
+  `run-hook.cmd`, `hooks/hooks-cursor.json`, an MCP server, `.opencode/plugins/<name>.js`, a
+  Pi extension.
+- [ ] Turn on "Template repository" in the GitHub repo settings.
 
 ## Test before relying on it
 
-Each item names the proposal's conflict number where there is one. Use a throwaway repo made
+Each item names the conflict number in `AGENTS.md` where there is one. Use a throwaway repo made
 from the template, one real install per harness.
 
 - [ ] **Cursor**: which wins when both a root `plugin.json` and `.cursor-plugin/plugin.json`

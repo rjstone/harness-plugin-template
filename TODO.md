@@ -15,7 +15,6 @@ git).
 - [ ] Example optional parts as a second fixture or a docs page: an agent, a Claude hook with
   `run-hook.cmd`, `hooks/hooks-cursor.json`, an MCP server, `.opencode/plugins/<name>.js`, a
   Pi extension.
-- [ ] Turn on "Template repository" in the GitHub repo settings.
 
 ## Test before relying on it
 

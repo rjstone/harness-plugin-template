@@ -1,5 +1,10 @@
 # harness-plugin-template
 
+[![check](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/check.svg)](https://github.com/rjstone/harness-plugin-template/actions/workflows/check.yml)
+![tests](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/tests.svg)
+![version](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/version.svg)
+![license](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/license.svg)
+
 A template for one coding-agent plugin that installs, from the same repository, into Claude
 Code, OpenAI Codex, GitHub Copilot CLI, VS Code, Cursor, Google Antigravity, Gemini CLI, Qwen
 Code, Kiro, Factory Droid, Augment Auggie, JetBrains Junie, Devin, Hermes, Kimi Code, opencode

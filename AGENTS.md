@@ -32,7 +32,8 @@ in `TODO.md`.
 4. Add optional parts (agents, hooks, MCP, code) from "Layout" below.
 5. `node scripts/build.ts`, then commit everything it wrote. CI fails if a generated file is
    stale (`--check`).
-6. Update `README.md` (install table, owner/repo) and `cliff.toml` (commit link).
+6. Update `README.md` (install table, owner/repo, and the badge row's owner/repo) and `cliff.toml`
+   (commit link).
 
 ## Rules
 
@@ -106,10 +107,11 @@ the plugin uses it; **doc** = described here only, not in the template.
 ├── .hermes-plugin/               opt   Hermes native plugin: plugin.yaml + __init__.py
 ├── cline/                        doc   Cline plugin (package.json "cline" key)
 ├── amp/                          doc   Amp plugin module (<name>/index.ts)
-├── scripts/                      core  the generator (build.ts, generate.ts, types.ts, frontmatter.ts)
+├── scripts/                      core  the generator (build.ts, generate.ts, types.ts, frontmatter.ts),
+│                                       badges.sh (README badges, see "Badges")
 ├── tests/build.test.ts           core  generator tests (node:test, throwaway folders, no network)
 ├── .github/workflows/
-│   ├── check.yml                 core  tests, --check, type check, claude plugin validate
+│   ├── check.yml                 core  tests, --check, type check, claude plugin validate; badges job
 │   ├── release.yml               core  GitHub Release from git-cliff notes on a vX.Y.Z tag
 │   └── notify-marketplace.yml    opt   start rjstone/plugin-marketplace's update job
 ├── AGENTS.md, CLAUDE.md          core  CLAUDE.md is "@AGENTS.md" plus Claude-only notes
@@ -293,6 +295,20 @@ adds the plugin-directory checks: README ≥ 40 words, licence, file sizes). Run
 committing. No validator exists for Codex, Copilot, VS Code, Cursor, Gemini, Qwen, Kiro, Droid,
 Augment, Junie or Devin; `agy plugin validate` (Antigravity) and `hermes plugins validate` exist
 but aren't in CI yet (`TODO.md`).
+
+### Badges
+
+README badges are SVG files on the orphan branch `badges`, linked as
+`https://raw.githubusercontent.com/<owner>/<repo>/badges/<name>.svg`; no badge service is used
+(the user, 2026-11-28). On pushes to `main`, `check.yml`'s `badges` job (after `check`, even when
+it fails) writes one `name|label|message|color` line per badge and runs
+`bash scripts/badges.sh SPEC OUTDIR`, which renders them offline with the pinned npm
+`badge-maker` (shields.io's renderer). The job then force-pushes them as the branch's only
+commit. It is the only job with `contents: write` and never runs on pull requests. Badges:
+`check` (the `check` job's result), `tests` (from `npm test`'s `# pass` / `# fail` lines),
+`version` and `license` (from `plugin.config.json`). A plugin with other test suites adds their
+counts in the "Count tests" step. A new badge appears after the next push to `main`; GitHub's
+image proxy can show an old one for a few minutes.
 
 Actions are pinned to commit SHAs (version in a comment), with `permissions: contents: read`;
 pass event values to scripts through `env:`, never by `${{ }}` inside `run:`.

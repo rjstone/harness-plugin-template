@@ -21,19 +21,30 @@ The layout comes from each harness's docs (read 2026-11-27) and was checked agai
 were not confirmed in a primary source; **[T]** items need a real install test and are tracked
 in `TODO.md`.
 
+<!-- template-reference: everything below is copied from rjstone/harness-plugin-template; change it there, then run scripts/template-drift.sh --apply -->
 ## Making a plugin from the template
 
-1. Create a repo from the template. Its folder name is the plugin name (Gemini and Qwen expect
-   them to match).
-2. Edit `plugin.config.json`: `name` (see "Name rule"), `displayName`, `description`,
-   `shortDescription`, `author`, URLs, `keywords`, `category`, and `harnesses` (turn off what the
-   plugin doesn't ship to).
+1. Create a repo from the template (rjstone/harness-plugin-template) and name it
+   `<name>-plugin`, where `<name>` is the plugin's name (see "Name rule").
+2. Edit `plugin.config.json`: `name` (`<name>`; the generator refuses anything else for a
+   `-plugin` repo, and Gemini's manifest gets the repo name by itself), `displayName`,
+   `description`, `shortDescription`, `author`, URLs (`repository` decides the repo name),
+   `keywords`, `category`, and `harnesses` (turn off what the plugin doesn't ship to).
 3. Replace `skills/example/` with real skills, and `assets/icon.png` with the plugin's icon.
 4. Add optional parts (agents, hooks, MCP, code) from "Layout" below.
 5. `node scripts/build.ts`, then commit everything it wrote. CI fails if a generated file is
    stale (`--check`).
 6. Update `README.md` (install table, owner/repo, and the badge row's owner/repo) and `cliff.toml`
    (commit link).
+7. Put the repo's own checks in `scripts/ci.sh` (see "Checks"). It starts with the template's
+   three; add yours below them.
+8. In a repo just created from the template, delete the template's own files under
+   `docs/superpowers/` (its shared-CI spec and plans). A plugin's own specs and plans may live
+   there.
+9. In the repo's Actions settings, set the variable `MARKETPLACE_APP_CLIENT_ID` and the secret
+   `MARKETPLACE_APP_PRIVATE_KEY`, or delete `.github/workflows/notify-marketplace.yml` if the
+   plugin isn't listed in `rjstone/plugin-marketplace` (the drift list marks that file optional,
+   so a deleted copy stays deleted).
 
 ## Rules
 
@@ -85,7 +96,8 @@ the plugin uses it; **doc** = described here only, not in the template.
 │   └── <server code>             opt
 ├── assets/icon.png               core
 ├── .claude-plugin/
-│   ├── plugin.json               gen   Claude Code manifest
+│   ├── plugin.json               gen   Claude Code manifest (no `icon` key: see conflict 8)
+│   ├── icon.png                  gen   copy of assets/icon.png (Claude finds it here)
 │   └── marketplace.json          gen   one-plugin marketplace, source "./" (Claude, Copilot, Droid,
 │                                       Augment, Junie; Codex reads it as a legacy location)
 ├── .mcp.json                     gen   Claude-format MCP (${CLAUDE_PLUGIN_ROOT}); Cursor, Droid, Augment, Devin read it
@@ -108,10 +120,12 @@ the plugin uses it; **doc** = described here only, not in the template.
 ├── cline/                        doc   Cline plugin (package.json "cline" key)
 ├── amp/                          doc   Amp plugin module (<name>/index.ts)
 ├── scripts/                      core  the generator (build.ts, generate.ts, types.ts, frontmatter.ts),
-│                                       badges.sh (README badges, see "Badges")
-├── tests/build.test.ts           core  generator tests (node:test, throwaway folders, no network)
-├── .github/workflows/
-│   ├── check.yml                 core  tests, --check, type check, claude plugin validate; badges job
+│                                       ci.sh (the repo's own checks), template-drift.sh and
+│                                       template-files.txt (see "Staying in step with the template")
+├── tests/                        core  build.test.ts (generator tests) and template-drift.test.ts
+│                                       (node:test, throwaway folders, no network)
+├── .github/workflows/                  three thin callers of rjstone/plugin-ci's reusable workflows
+│   ├── check.yml                 core  scripts/ci.sh, claude plugin validate, test counts; badges job
 │   ├── release.yml               core  GitHub Release from git-cliff notes on a vX.Y.Z tag
 │   └── notify-marketplace.yml    opt   start rjstone/plugin-marketplace's update job
 ├── AGENTS.md, CLAUDE.md          core  CLAUDE.md is "@AGENTS.md" plus Claude-only notes
@@ -158,7 +172,7 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
 
 | Field | Rules | Used by |
 |---|---|---|
-| `name` | see "Name rule" | every manifest |
+| `name` | see "Name rule"; for a repo named `<x>-plugin` it must be `<x>` | every manifest except Gemini's |
 | `displayName` | ≤ 30 characters (Codex) | Codex, Cursor, Antigravity, Kimi, Muse |
 | `version` | semver `X.Y.Z`; **the only place the version is written** | every manifest, `package.json` |
 | `description` | ≤ 1024 characters | every manifest; Codex `longDescription` |
@@ -166,7 +180,7 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
 | `author` | `{name, email?, url?}` | every manifest; Codex `developerName` |
 | `homepage`, `repository` | `https://` URLs | manifests, `package.json`, Codex `websiteURL` |
 | `license`, `keywords` | SPDX id; string list | manifests (Pi adds `pi-package`) |
-| `icon` | path inside the repo | Claude `icon`, Codex `logo`/`composerIcon`, Cursor and Antigravity `logo` |
+| `icon` | path inside the repo | copied to `.claude-plugin/icon.png`; Codex `logo`/`composerIcon`, Cursor and Antigravity `logo` |
 | `category` | e.g. `Developer Tools` | Codex |
 | `harnesses` | one boolean per output group (below) | which files exist |
 | `agentPlugins`, `codex`, `claude`, `claudeMarketplace`, `cursor`, `antigravity`, `gemini`, `kimi`, `muse`, `packageJson` | optional objects | deep-merged into that one file (`codex` into `extensions["com.openai"]`); arrays are replaced, not merged |
@@ -208,13 +222,25 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
   and passes the name rule; `description` 1-1024 characters, starting "Use when"; no nested
   `SKILL.md`; `metadata.version` while the opencode catalog is on.
 - Agents: frontmatter with `name` and `description`.
-- The icon exists; a warning if the repo folder name differs from `name`.
+- The icon exists.
+- Naming: an error if the repo name (the last segment of `repository`) ends in `-plugin` and
+  `name` isn't the repo name without that suffix.
 
 ## Name rule
 
 1-64 characters, `^[a-z0-9]+(-[a-z0-9]+)*$`: lowercase letters, digits and single hyphens. No
 periods (Antigravity forbids them). Not `claude`, and not starting `claude-`, `anthropic-` or
 `cc-plugin-` (Claude rejects these). The same rule applies to skill names.
+
+Repo rule: the repo name is the last path segment of `repository` (a trailing `.git` or `/`
+removed). If it ends in `-plugin`, `name` must be the repo name without that suffix, so the repo
+`docshelf-plugin` holds the plugin `docshelf`, and the generator reports anything else as an error.
+With no `repository`, or a repo name that doesn't end in `-plugin`, there is no rule.
+
+Gemini exception: `gemini-extension.json` carries the repo name, not `name`. Gemini's reference
+says "we expect this name to match the extension directory name", and a cloned or linked
+extension folder is named after the repo. Qwen converts the same file. Every other manifest
+carries `name`.
 
 ## The five format families
 
@@ -237,7 +263,7 @@ periods (Antigravity forbids them). Not `claude`, and not starting `claude-`, `a
 | 5 | **Root `AGENTS.md`**: Devin loads it as an always-on rule; Antigravity warns and ignores it; coding agents read it as dev instructions. | Decided (the user, 2026-11-27): keep dev instructions here and accept that Devin users get them. superpowers does the same. |
 | 6 | **Agents**: frontmatter differs (Claude `model: sonnet`, Antigravity `model: flash`, Copilot `*.agent.md`). | `agents/*.md` in Claude format; Copilot copies keep only `name` and `description`. Antigravity with Claude model names is [T]. |
 | 7 | **Commands**: Claude and Cursor read `commands/*.md`, Gemini `commands/*.toml`, Qwen both, Antigravity warns about `commands/`. | Prefer skills. `.md` and `.toml` commands coexist without clashing. |
-| 8 | **Icon fields**: Claude `icon`, Agent Plugins 1.1 `assets/icon.png`, Codex `logo` + `composerIcon`, Cursor, Antigravity (≥ 128 px) and Devin `logo`. | One `assets/icon.png` for all. |
+| 8 | **Icon fields**: Claude `icon`, Agent Plugins 1.1 `assets/icon.png`, Codex `logo` + `composerIcon`, Cursor, Antigravity (≥ 128 px) and Devin `logo`. | One `assets/icon.png` for all. Claude gets a generated copy at `.claude-plugin/icon.png` and no `icon` key: the claude.ai marketplace sync (Agent SDK) warns about `icon` as an unknown key (2026-11-28). |
 | 9 | **Cursor**: precedence between a root `plugin.json` and `.cursor-plugin/plugin.json` is undocumented. | [T]. If the root one wins, Cursor gets skills + MCP only. |
 | 10 | Claude's `skills` manifest path **adds** to `skills/`; Cursor's **replaces** it. | Never set `skills` in a manifest (Kimi's `./skills/` is the same folder). |
 | 11 | Claude doesn't load a plugin's root `CLAUDE.md`; `claude plugin validate` may warn. | Accept it: it's the dev-instruction file. |
@@ -289,29 +315,63 @@ never from a hard-coded path.
 
 ## Checks
 
-`check.yml` runs on every push and pull request: `npm test`, `node scripts/build.ts --check`,
-`npm run typecheck`, and `claude plugin validate .` in both profiles (`--profile directory`
-adds the plugin-directory checks: README ≥ 40 words, licence, file sizes). Run the same before
-committing. No validator exists for Codex, Copilot, VS Code, Cursor, Gemini, Qwen, Kiro, Droid,
-Augment, Junie or Devin; `agy plugin validate` (Antigravity) and `hermes plugins validate` exist
-but aren't in CI yet (`TODO.md`).
+CI is `check.yml`, a thin caller of the reusable `check` workflow in
+[rjstone/plugin-ci](https://github.com/rjstone/plugin-ci). On every push and pull request it runs
+`bash scripts/ci.sh`, then `claude plugin validate` in both profiles (`--profile directory` adds
+the plugin-directory checks: README ≥ 40 words, licence, file sizes), then the drift report
+(see "Staying in step with the template"). `plugin-ci`'s README documents the inputs and the
+`scripts/ci.sh` contract; this file doesn't repeat them.
+
+`scripts/ci.sh` holds the repo's own checks: `npm test`, `node scripts/build.ts --check` and
+`npm run typecheck`, plus whatever the plugin adds. Before committing, run
+`bash scripts/ci.sh`, `claude plugin validate .` and `claude plugin validate . --profile
+directory`. The script works with no environment set. In CI it also gets two variables:
+
+- `CI_BASE_SHA`: the pull request's base commit, else the commit before the push. Use it for
+  checks that compare against the base, such as "a changed skill needs a version bump". It is
+  all zeros on the first push of a branch, and with the default shallow checkout the commit it
+  names is usually not in the clone. A check that compares against it must treat a missing or
+  all-zero base as nothing to compare. A repo that needs the history passes `fetch-depth: 0` in
+  its `check.yml`; the drift report then lists that file as differing, which is expected.
+- `CI_BADGES`: a file the script may append extra badge lines to (see "Badges").
+
+No validator exists for Codex, Copilot, VS Code, Cursor, Gemini, Qwen, Kiro, Droid, Augment,
+Junie or Devin; `agy plugin validate` (Antigravity) and `hermes plugins validate` exist but aren't
+in `scripts/ci.sh` yet (`TODO.md`).
 
 ### Badges
 
 README badges are SVG files on the orphan branch `badges`, linked as
 `https://raw.githubusercontent.com/<owner>/<repo>/badges/<name>.svg`; no badge service is used
-(the user, 2026-11-28). On pushes to `main`, `check.yml`'s `badges` job (after `check`, even when
-it fails) writes one `name|label|message|color` line per badge and runs
-`bash scripts/badges.sh SPEC OUTDIR`, which renders them offline with the pinned npm
-`badge-maker` (shields.io's renderer). The job then force-pushes them as the branch's only
-commit. It is the only job with `contents: write` and never runs on pull requests. Badges:
-`check` (the `check` job's result), `tests` (from `npm test`'s `# pass` / `# fail` lines),
-`version` and `license` (from `plugin.config.json`). A plugin with other test suites adds their
-counts in the "Count tests" step. A new badge appears after the next push to `main`; GitHub's
-image proxy can show an old one for a few minutes.
+(the user, 2026-11-28). `plugin-ci` renders them on pushes to the default branch, offline, and
+force-pushes them as the branch's only commit. `check` (the job's result), `tests`, `version` and
+`license` (from `plugin.config.json`) come for free. `tests` adds up the summaries in the log of
+`scripts/ci.sh` and the validation step: node:test, unittest and `claude plugin test`. A repo
+adds a badge by appending a `name|label|message|color` line to the file named by `$CI_BADGES` in
+`scripts/ci.sh`. A new badge appears after the next push to the default branch; GitHub's image
+proxy can show an old one for a few minutes.
 
-Actions are pinned to commit SHAs (version in a comment), with `permissions: contents: read`;
-pass event values to scripts through `env:`, never by `${{ }}` inside `run:`.
+The workflow callers reference `rjstone/plugin-ci/...@main`. A pin to a SHA would bring back the
+same update in every plugin repo, and `main` has the same owner as the callers. Third-party
+actions are pinned to commit SHAs inside `plugin-ci`, and nothing else is in this repo's
+workflows. Pass event values to scripts through `env:`, never by `${{ }}` inside `run:`.
+
+## Staying in step with the template
+
+A plugin made from the template keeps some files identical to the template's: the generator
+modules, its tests, `tsconfig.json`, the three workflow callers, `CLAUDE.md`, the drift script
+and its list, and this file from the `template-reference` marker to the end.
+`scripts/template-files.txt` names them (one path per line; `path :: MARKER` means from the
+first line containing MARKER to the end of the file; `? path` marks a whole file optional: it
+is skipped while the plugin has no copy, and compared and applied once it exists).
+
+- `bash scripts/template-drift.sh` fetches the template's `main` and compares each listed file.
+  In CI it runs after validation and prints one warning per differing file; it never
+  fails the run. It does nothing in the template itself.
+- `bash scripts/template-drift.sh --apply` copies the template's versions over the local ones.
+  Review the diff and commit it.
+- Fix a shared file in the template first, then apply it in each plugin repo. A fix made only in
+  a plugin repo is overwritten by the next `--apply`.
 
 ## Commits, versions and releases
 
@@ -321,6 +381,8 @@ pass event values to scripts through `env:`, never by `${{ }}` inside `run:`.
 - Commit straight to `main` unless a change wants review on a branch.
 - The version lives only in `plugin.config.json`; bump it there and rebuild.
 - `CHANGELOG.md` is generated: `npx git-cliff@2.14.2 -o CHANGELOG.md`, never by hand.
+- Merge a release branch by fast-forward or a merge commit, never squash or rebase, so the
+  tagged commit stays in `main`'s history.
 
 Releasing `vX.Y.Z`:
 
@@ -328,10 +390,12 @@ Releasing `vX.Y.Z`:
 2. `npx git-cliff@2.14.2 --tag vX.Y.Z -o CHANGELOG.md`; commit everything as
    `chore(release): vX.Y.Z` and push `main`.
 3. Tag the commit `vX.Y.Z` and push the tag (cloud agent sessions can't push tags: ask the
-   maintainer). `release.yml` publishes a GitHub Release with git-cliff's notes.
+   maintainer). `release.yml` publishes a GitHub Release with git-cliff's notes, and refuses a
+   tag that differs from `version` in the manifest.
 4. If the plugin is listed in `rjstone/plugin-marketplace`, `notify-marketplace.yml` starts its
    update job. It needs the variable `MARKETPLACE_APP_CLIENT_ID` and the secret
-   `MARKETPLACE_APP_PRIVATE_KEY` in this repo's Actions settings. Delete the workflow otherwise.
+   `MARKETPLACE_APP_PRIVATE_KEY` in this repo's Actions settings. Delete the workflow
+   otherwise; the drift check leaves a deleted copy alone.
 
 Tags must be `vX.Y.Z` (the marketplace ignores other forms).
 

@@ -9,9 +9,13 @@ git).
 - [ ] Validate `plugin.json` and `mcp.json` against vendored Agent Plugins 1.0 JSON schemas in
   CI (the generator only checks the config today).
 - [ ] Add `agy plugin validate --strict .` (Antigravity) and `hermes plugins validate` to
-  `check.yml` once they install on a CI runner.
+  `scripts/ci.sh` once they install on a CI runner.
 - [ ] Antigravity's key for an HTTP MCP server (`serverUrl` is a guess) and Gemini's
   (`httpUrl`): confirm before shipping an HTTP server.
+- [ ] Sync pull requests from the template: a workflow that opens a pull request in each plugin
+  repo when `template-files.txt` files change, instead of the drift warning alone.
+- [ ] Generate `cliff.toml` from `plugin.config.json` (the commit link is edited by hand today).
+- [ ] Dependabot for `plugin-ci`'s pins (actions, the Claude Code CLI version, `badge-maker`).
 - [ ] Example optional parts as a second fixture or a docs page: an agent, a Claude hook with
   `run-hook.cmd`, `hooks/hooks-cursor.json`, an MCP server, `.opencode/plugins/<name>.js`, a
   Pi extension.

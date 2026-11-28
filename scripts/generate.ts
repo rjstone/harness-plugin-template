@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { parseFrontmatter } from './frontmatter.ts';
-import { nameProblem, validateConfig } from './types.ts';
+import { nameProblem, repoNameOf, validateConfig } from './types.ts';
 import type { Config, Harness, McpServer, McpSource } from './types.ts';
 
 export const AP_PLUGIN_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
@@ -18,6 +18,7 @@ const FIXED_OUTPUTS: Record<string, Harness | 'always'> = {
   'mcp.json': 'agentPlugins',
   '.claude-plugin/plugin.json': 'claude',
   '.claude-plugin/marketplace.json': 'claude',
+  '.claude-plugin/icon.png': 'claude',
   '.mcp.json': 'claude',
   '.cursor-plugin/plugin.json': 'cursor',
   '.antigravity-plugin/plugin.json': 'antigravity',
@@ -39,7 +40,7 @@ export interface Skill {
 }
 
 export interface Plan {
-  files: Map<string, string>; // repo-relative POSIX path -> content
+  files: Map<string, string | Buffer>; // repo-relative POSIX path -> content (Buffer for binary copies)
   errors: string[];
   warnings: string[];
 }
@@ -204,7 +205,7 @@ function copilotAgents(root: string, errors: string[]): Map<string, string> {
 // --- The plan ---------------------------------------------------------------------------------
 
 export function plan(root: string, configPath = join(root, 'plugin.config.json')): Plan {
-  const files = new Map<string, string>();
+  const files = new Map<string, string | Buffer>();
   const errors: string[] = [];
   const warnings: string[] = [];
   let raw: unknown;
@@ -219,10 +220,9 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
   const on = c.harnesses;
   const exists = (p: string) => existsSync(join(root, p));
 
-  if (basename(root) !== c.name) {
-    warnings.push(`the repo folder is "${basename(root)}" but name is "${c.name}": Gemini and Qwen expect them to match`);
-  }
-  if (!exists(c.icon)) errors.push(`icon ${c.icon} does not exist`);
+  if (c.icon in FIXED_OUTPUTS) {
+    errors.push(`icon must not be a generated file (${c.icon}): keep the source icon elsewhere, such as assets/icon.png`);
+  } else if (!exists(c.icon)) errors.push(`icon ${c.icon} does not exist`);
   const skills = readSkills(root, on.opencodeCatalog, errors);
   if (skills.length === 0) warnings.push('skills/ holds no skills');
 
@@ -256,7 +256,12 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
     if (mcp) files.set('mcp.json', json({ $schema: AP_MCP_SCHEMA, mcpServers: mcpServers(mcp, 'agentPlugins', errors) }));
   }
   if (on.claude) {
-    files.set('.claude-plugin/plugin.json', json(merge({ ...common, icon }, c.claude)));
+    // No `icon` key: Claude Code finds .claude-plugin/icon.png by itself, and the claude.ai
+    // marketplace sync (Agent SDK) warns about `icon` as an unknown key and strips it.
+    files.set('.claude-plugin/plugin.json', json(merge(common, c.claude)));
+    if (exists(c.icon)) {
+      files.set('.claude-plugin/icon.png', readFileSync(join(root, c.icon)));
+    }
     files.set('.claude-plugin/marketplace.json', json(merge({
       name: c.name,
       owner: clean({ name: c.author.name, email: c.author.email }),
@@ -283,8 +288,10 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
     if (mcp) files.set('mcp_config.json', json({ mcpServers: mcpServers(mcp, 'antigravity', errors) }));
   }
   if (on.gemini) {
+    const repo = repoNameOf(c.repository);
+    const geminiName = repo?.endsWith('-plugin') ? repo : c.name;
     files.set('gemini-extension.json', json(merge(clean({
-      name: c.name, version: c.version, description: c.description,
+      name: geminiName, version: c.version, description: c.description,
       contextFileName: exists('GEMINI.md') ? 'GEMINI.md' : undefined,
       mcpServers: mcp ? mcpServers(mcp, 'gemini', errors) : undefined,
     }), c.gemini)));
@@ -364,7 +371,9 @@ export function diff(root: string, p: Plan): Diff {
   for (const [path, content] of p.files) {
     const full = join(root, path);
     if (!existsSync(full)) d.missing.push(path);
-    else if (readFileSync(full, 'utf8') !== content) d.stale.push(path);
+    else if (typeof content === 'string' ? readFileSync(full, 'utf8') !== content : !readFileSync(full).equals(content)) {
+      d.stale.push(path);
+    }
   }
   for (const path of ownedOnDisk(root)) if (!p.files.has(path)) d.leftover.push(path);
   return d;
@@ -374,7 +383,7 @@ export function write(root: string, p: Plan): Diff {
   const d = diff(root, p);
   for (const path of [...d.missing, ...d.stale]) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), p.files.get(path) as string);
+    writeFileSync(join(root, path), p.files.get(path) as string | Buffer);
   }
   for (const path of d.leftover) rmSync(join(root, path));
   return d;

@@ -20,7 +20,6 @@ git).
   the template changes and opens or updates one PR per plugin repo. It needs `contents: write` and
   `pull-requests: write`, and either the repo setting "Allow GitHub Actions to create and approve
   pull requests" or a GitHub App token, so that the PR's checks run.
-- [ ] Dependabot for `plugin-ci`'s pins (actions, the Claude Code CLI version, `badge-maker`).
 - [ ] Example optional parts as a second fixture or a docs page: an agent, a Claude hook with
   `run-hook.cmd`, `hooks/hooks-cursor.json`, an MCP server, `.opencode/plugins/<name>.js`, a
   Pi extension.

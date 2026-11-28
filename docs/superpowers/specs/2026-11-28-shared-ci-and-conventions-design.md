@@ -1,7 +1,9 @@
 # Shared CI and plugin-repo conventions: design
 
 - Date: 2026-11-28
-- Status: draft, builder check done, awaiting the user's approval
+- Status: approved by the user, 2026-11-28 (after the builder check)
+- Plans: `docs/superpowers/plans/2026-11-28-1-plugin-ci.md`, `2026-11-28-2-template.md`,
+  `2026-11-28-3-adoption.md`
 - Repos: `rjstone/plugin-ci` (new), `harness-plugin-template`, `docshelf-plugin`,
   `opencode-dev-plugin`, `github-ninja-plugin`, `custom-compaction-plugin`, `plugin-marketplace`,
   `agent-skills`

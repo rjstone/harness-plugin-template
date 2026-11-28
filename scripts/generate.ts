@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { parseFrontmatter } from './frontmatter.ts';
-import { nameProblem, validateConfig } from './types.ts';
+import { nameProblem, repoNameOf, validateConfig } from './types.ts';
 import type { Config, Harness, McpServer, McpSource } from './types.ts';
 
 export const AP_PLUGIN_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json';
@@ -220,9 +220,6 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
   const on = c.harnesses;
   const exists = (p: string) => existsSync(join(root, p));
 
-  if (basename(root) !== c.name) {
-    warnings.push(`the repo folder is "${basename(root)}" but name is "${c.name}": Gemini and Qwen expect them to match`);
-  }
   if (!exists(c.icon)) errors.push(`icon ${c.icon} does not exist`);
   const skills = readSkills(root, on.opencodeCatalog, errors);
   if (skills.length === 0) warnings.push('skills/ holds no skills');
@@ -289,8 +286,10 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
     if (mcp) files.set('mcp_config.json', json({ mcpServers: mcpServers(mcp, 'antigravity', errors) }));
   }
   if (on.gemini) {
+    const repo = repoNameOf(c.repository);
+    const geminiName = repo?.endsWith('-plugin') ? repo : c.name;
     files.set('gemini-extension.json', json(merge(clean({
-      name: c.name, version: c.version, description: c.description,
+      name: geminiName, version: c.version, description: c.description,
       contextFileName: exists('GEMINI.md') ? 'GEMINI.md' : undefined,
       mcpServers: mcp ? mcpServers(mcp, 'gemini', errors) : undefined,
     }), c.gemini)));

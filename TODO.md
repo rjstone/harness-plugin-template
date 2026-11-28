@@ -13,24 +13,13 @@ git).
 - [ ] Antigravity's key for an HTTP MCP server (`serverUrl` is a guess) and Gemini's
   (`httpUrl`): confirm before shipping an HTTP server.
 - [ ] **Sync pull requests from the template.** Today drift is only a CI warning, and someone
-  runs `bash scripts/template-drift.sh --apply` in each plugin repo by hand. Wanted eventually
+  runs the drift script with `--apply` in each plugin repo by hand (`AGENTS.md`, "Staying in step
+  with the template"). Wanted eventually
   (the maintainer, 2026-11-28; not urgent): a reusable workflow in `rjstone/plugin-ci`, in the
   style of `github-ninja-plugin`'s `upstream-sync.yml`, that runs `--apply` on a schedule or when
   the template changes and opens or updates one PR per plugin repo. It needs `contents: write` and
   `pull-requests: write`, and either the repo setting "Allow GitHub Actions to create and approve
   pull requests" or a GitHub App token, so that the PR's checks run.
-- [ ] **Move maintenance files to a non-default branch** (the maintainer's idea, 2026-11-28).
-  "Use this template" copies only the default branch unless "Include all branches" is ticked, so a
-  branch such as `maintenance` could hold `docs/superpowers/`, `scripts/template-drift.sh`, its
-  test and `scripts/template-files.txt`. New plugins would then not inherit the template's design
-  history (the "delete `docs/superpowers/`" step goes away), plugin repos would stop carrying the
-  script, its test and the list, and the script would never have to overwrite itself. The shared
-  `check` workflow would fetch the script and list from the template's branch and run it, switched
-  on by an input in the caller; the file list stays in the template repo, so the template knows
-  what must stay identical. Costs to design for: the list and the files it describes would live on
-  different branches, so one PR cannot change both (add a check on that branch that every listed
-  path exists on `main`); running `--apply` by hand needs a fetch first (document a one-line
-  command).
 - [ ] Dependabot for `plugin-ci`'s pins (actions, the Claude Code CLI version, `badge-maker`).
 - [ ] Example optional parts as a second fixture or a docs page: an agent, a Claude hook with
   `run-hook.cmd`, `hooks/hooks-cursor.json`, an MCP server, `.opencode/plugins/<name>.js`, a

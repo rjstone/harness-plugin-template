@@ -1,7 +1,7 @@
 # Shared CI and plugin-repo conventions: design
 
 - Date: 2026-11-28
-- Status: draft, awaiting the user's approval
+- Status: draft, builder check done, awaiting the user's approval
 - Repos: `rjstone/plugin-ci` (new), `harness-plugin-template`, `docshelf-plugin`,
   `opencode-dev-plugin`, `github-ninja-plugin`, `custom-compaction-plugin`, `plugin-marketplace`,
   `agent-skills`
@@ -31,10 +31,12 @@ The user wants:
 | Unpinned actions | `agent-skills` uses `@v4`, `@v5`, `@v7`. Every other repo pins actions to commit SHAs. |
 | Small differences | `.gitignore` (the template lacks `__pycache__/` and `*.pyc`); README title (plugin name or repo name); whether the version badge links to the releases page; custom-compaction's `plugin.json` has no `license`, `homepage` or `repository`. |
 
-Pinned tool versions already agree everywhere: `actions/checkout` v7.0.1, `actions/setup-node`
-v7.1.0, `actions/create-github-app-token` v3.4.0, `orhun/git-cliff-action` v4.9.1,
-`softprops/action-gh-release` v3.0.4, `@anthropic-ai/claude-code@2.1.332`, `git-cliff@2.14.2`,
-`badge-maker@6.0.0`, Node 22.
+Pinned tool versions already agree across the five plugin repos and the marketplace:
+`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0, `actions/create-github-app-token` v3.4.0,
+`orhun/git-cliff-action` v4.9.1, `softprops/action-gh-release` v3.0.4,
+`@anthropic-ai/claude-code@2.1.332`, `git-cliff@2.14.2`, `badge-maker@6.0.0`, Node 22.
+`agent-skills` is the exception: floating tags, and `actions/checkout@v4` in `bandit.yml` where
+its other workflows use `@v7`.
 
 All repos are public, so a workflow in one can call a reusable workflow in another with no
 access settings.
@@ -115,9 +117,10 @@ Callers use `rjstone/plugin-ci/...@main`. A SHA pin would bring back the update 
 tags can't be pushed from cloud sessions. The general rule (and the `github-actions-hardening`
 skill) rates a branch ref as high risk because the upstream can change under you. Here the
 upstream has the same owner and the same people with push rights as the callers, so the trust
-boundary doesn't move. Mitigations: `plugin-ci` tests itself, including a run of the shared check
-against the template, before a change reaches `main`; third-party actions stay SHA-pinned inside
-`plugin-ci`; the maintainer can protect `plugin-ci`'s `main` branch.
+boundary doesn't move. Mitigations: a `plugin-ci` branch can be tested whole before it reaches
+`main`, including a run of the shared check against the template (section 1 says how);
+third-party actions stay SHA-pinned inside `plugin-ci`; the maintainer can protect `plugin-ci`'s
+`main` branch.
 
 ## Design
 
@@ -130,16 +133,30 @@ plugin-ci/
 │   ├── release.yml             reusable: GitHub Release from git-cliff notes, version guard
 │   ├── notify-marketplace.yml  reusable: start plugin-marketplace's update workflow
 │   └── self-test.yml           this repo's own CI
-├── actions/
-│   ├── validate/action.yml     `claude plugin validate` (and `plugin test`) at the pinned CLI version
-│   ├── test-counts/            action.yml + count.sh: passed and failed counts from a test log
-│   └── badges/                 action.yml + badges.sh: render SVGs, force-push the `badges` branch
-├── tests/                      script tests with fixture logs (bash, no network)
+├── actions/validate/           action.yml + validate.sh: `claude plugin validate` (and
+│                               `plugin test`) at the pinned CLI version
+├── scripts/
+│   ├── count-tests.sh          passed and failed counts from a test log
+│   └── badges.sh               render badge SVGs (the script four repos copy today)
+├── tests/                      script tests with fixture logs and a fixture plugin (bash, no network)
 ├── AGENTS.md, CLAUDE.md, README.md, LICENSE
 ```
 
-The reusable workflows name their sibling actions as `rjstone/plugin-ci/actions/<name>@main`
-(a relative path would resolve in the caller's workspace).
+**How the shared workflows reach their scripts.** A called workflow can't read files from its own
+repo, and it can't learn which ref it was called at. So each job that needs a script first
+fetches `plugin-ci` into `$RUNNER_TEMP` at the ref named by a `ci-ref` input (default `main`) and
+runs the scripts from there (`actions/validate/validate.sh`, `scripts/count-tests.sh`,
+`scripts/badges.sh`). Nothing lands in the caller's workspace, so validation and the repo's own
+checks see only the repo. The shared workflows call no sibling composite action.
+
+That makes a `plugin-ci` branch testable as a whole: `self-test.yml` calls
+`./.github/workflows/check.yml` (the branch's workflow) with `ci-ref` set to the commit under
+test, so the workflow and its scripts come from the same commit. A caller that wants to try a
+`plugin-ci` branch sets both `@<branch>` and `ci-ref: <branch>`.
+
+The `validate` composite action exists for workflows that are not the shared ones and need the
+same pinned validation as a step: github-ninja's `upstream-sync.yml` and the marketplace's
+`update.yml`. It runs the same `validate.sh`.
 
 Pins that now live only here: `actions/checkout`, `actions/setup-node`,
 `actions/create-github-app-token`, `orhun/git-cliff-action`, `softprops/action-gh-release`,
@@ -157,18 +174,19 @@ Trigger: `workflow_call`.
 | `fetch-depth` | `1` | Checkout depth. github-ninja needs `0`. |
 | `badges` | `true` | Render and push badges on pushes to the default branch. |
 | `repository`, `ref` | the caller's | What to check out. Only `plugin-ci`'s self-test sets them. |
+| `ci-ref` | `main` | The `plugin-ci` ref the scripts are fetched at (section 1). Checked against a plain ref pattern before use. |
 
 Job `check` (`contents: read`):
 
-1. Check out (`persist-credentials: false`), set up Node.
+1. Check out (`persist-credentials: false`), set up Node, fetch `plugin-ci`'s scripts.
 2. Run `bash scripts/ci.sh` if it exists, with its output also written to a log. Environment:
    `CI_BASE_SHA` (the pull request base, else the commit before the push) and `CI_BADGES` (a file
    the script may append badge lines to).
-3. `validate` action: `claude plugin validate .`, the directory profile, and `plugin test` when
-   asked.
+3. `validate.sh`: `claude plugin validate .`, the directory profile, and `plugin test` when
+   asked. The `plugin test` output goes to the same log, so its tests are counted too.
 4. Template drift: if `scripts/template-drift.sh` exists, run it. It prints warnings and never
    fails the job (section 8).
-5. `test-counts` action on the log (runs even when an earlier step failed).
+5. `count-tests.sh` on the log (runs even when an earlier step failed).
 
 Outputs: tests passed, tests failed, the extra badge lines.
 
@@ -176,8 +194,8 @@ Job `badges` (`contents: write`; needs `check`; runs even when `check` failed; o
 `badges` is true and the event is a push to the default branch; one run at a time): checks out,
 reads `version` and `license` from `<plugin-path>/.claude-plugin/plugin.json`, and builds the
 badge list: `check`, `tests` (left out when no test summary was found), `version`, `license`
-(left out when the manifest has none), then the extra lines. The `badges` action renders them
-and force-pushes them as the only commit of the `badges` branch, as today.
+(left out when the manifest has none), then the extra lines. `badges.sh` renders them, and the
+job force-pushes them as the only commit of the `badges` branch, as today.
 
 #### The `scripts/ci.sh` contract
 
@@ -188,9 +206,11 @@ and force-pushes them as the only commit of the `badges` branch, as today.
   hand, people run `claude plugin validate .` themselves (`CLAUDE.md` says so).
 - Needs no secrets and gets none. It runs with a read-only token.
 - Works with `CI_BASE_SHA` and `CI_BADGES` unset (a run by hand).
-- Test counts come from its output: node:test summary lines and unittest's `Ran N tests` and
-  `OK` or `FAILED (...)` lines. Every summary in the log is added up, and skipped tests count as
-  neither passed nor failed (docshelf's current rule, now for everyone).
+- Test counts come from the log. Three summary forms are recognised: node:test (`# pass N`,
+  `# fail N`, as printed when the output is piped), unittest (`Ran N tests`, then `OK` or
+  `FAILED (failures=F, errors=E, skipped=S)`), and `claude plugin test` (`N pass`, `N fail`).
+  Every summary in the log is added up, and skipped tests count as neither passed nor failed
+  (docshelf's current rule, now for everyone).
 - Extra badges: append `name|label|message|color` lines to `$CI_BADGES` (docshelf's `python`
   badge, github-ninja's `skills` count).
 
@@ -355,9 +375,9 @@ New plugins: "Making a plugin from the template" gains two steps: delete `docs/s
 | `harness-plugin-template` | Sections 5 to 8. `AGENTS.md`: layout tree, checks, badges, naming, shared CI. `README.md`, `TODO.md`. This design and the plan under `docs/superpowers/`. |
 | `docshelf-plugin` | Rename to `docshelf` (`feat!:`), version `0.2.0`. Generator, tests and reference docs synced from the template. Callers and `scripts/ci.sh`. README: title, install ids, a note on the rename. `AGENTS.md`: the naming note of 2026-11-28 is replaced. |
 | `opencode-dev-plugin` | Rename to `opencode-dev` (`feat!:`), version `0.2.0` (this also ends the `0.1.0` manifest under a `v0.1.1` tag). Otherwise as docshelf. |
-| `github-ninja-plugin` | Callers. `scripts/ci.sh`: icon copy, `skills/index.json` freshness, skill version bumps against `CI_BASE_SHA`, script tests, pins, the `skills` badge line. `upstream-sync.yml`: its copied check list becomes `scripts/ci.sh` plus the `validate` action. README gains the `tests` badge. No plugin version bump (no behaviour change). |
-| `custom-compaction-plugin` | Callers. `scripts/ci.sh`: icon copies. Badges turned on, README badge row. `plugin.json` gains `license`, `homepage`, `repository`. No version bump. |
-| `plugin-marketplace` | `check.yml` becomes a caller with `scripts/ci.sh`. `update.yml` uses the `validate` action. `docs/plugin-repo-release-workflow.yml` becomes the caller from section 5. `AGENTS.md` updated. Entries renamed to `docshelf` and `opencode-dev` only after those releases are tagged (rollout step 6). |
+| `github-ninja-plugin` | Callers. `scripts/ci.sh`: icon copy, `skills/index.json` freshness, skill version bumps against `CI_BASE_SHA`, script tests, pins, the `skills` badge line. With `CI_BASE_SHA` unset (a run by hand) the version check has nothing to compare and says so; `CI_BASE_SHA=origin/main bash scripts/ci.sh` runs it by hand. `upstream-sync.yml`: its copied check list becomes three steps: regenerate `skills/index.json` (as today; the sync script doesn't), `CI_BASE_SHA=HEAD bash scripts/ci.sh` (the changes are uncommitted there), then the `validate` action. README gains the `tests` badge. No plugin version bump (no behaviour change). |
+| `custom-compaction-plugin` | Callers. `scripts/ci.sh`: icon copies. Badges turned on, README badge row; its `tests` badge counts the `claude plugin test` run. `plugin.json` gains `license`, `homepage`, `repository`. No version bump. |
+| `plugin-marketplace` | `check.yml` becomes a caller with `scripts/ci.sh`. `update.yml` uses the `validate` action. `docs/plugin-repo-release-workflow.yml` becomes the caller from section 5. `AGENTS.md` updated. The docshelf and opencode-dev entries are held at their current tags, then renamed after the new releases are tagged (rollout steps 5 and 7). |
 | `agent-skills` | Every action pinned to a commit SHA with the version in a comment, each SHA looked up. |
 
 README conventions for plugin repos: the title is the plugin name; the badge row is `check`,
@@ -370,6 +390,10 @@ repo-name title: that repo holds one folder per harness.
 - Triggers stay unprivileged: `push`, `pull_request`, tag pushes, `workflow_dispatch`, and the
   existing schedules. No `pull_request_target`, `workflow_run` or `issue_comment`.
 - No `${{ }}` inside a `run:` block. Inputs and event values reach scripts through `env:`.
+- `ci-ref` names first-party code to fetch and run, the same trust as the `@main` in `uses:`.
+  It is passed through `env:` and must match a plain ref pattern. A pull request that changes it
+  is changing its own workflow file, which it could do anyway, and a fork's run has a read-only
+  token and no secrets.
 - Pull request code (`scripts/ci.sh`, tests) runs with `contents: read`, no secrets, and no
   stored credentials.
 - The caller's `check` job grants `contents: write` because the nested `badges` job needs it. The
@@ -385,9 +409,11 @@ repo-name title: that repo holds one folder per harness.
 ### 11. Testing
 
 - `plugin-ci`: actionlint on the workflows, shellcheck on the scripts, script tests for
-  `count.sh` (fixture logs: node:test, unittest pass, unittest fail with skips, both, none) and
-  `badges.sh` (bad names rejected). `self-test.yml` also calls the shared `check.yml` against
-  `harness-plugin-template` with badges off.
+  `count-tests.sh` (fixture logs: node:test, unittest pass, unittest fail with skips,
+  `claude plugin test`, several summaries in one log, none) and `badges.sh` (bad names rejected).
+  `self-test.yml` runs the `validate` action by local path on a fixture plugin, and calls the
+  shared `check.yml` against `harness-plugin-template` with badges off and `ci-ref` set to the
+  commit under test.
 - Generator: the existing `node:test` suite plus new tests for the naming rule and the icon copy,
   the same in all three repos.
 - Each repo: `bash scripts/ci.sh` and both `claude plugin validate` commands pass locally, then
@@ -398,23 +424,41 @@ repo-name title: that repo holds one folder per harness.
 
 ### 12. Rollout
 
-1. `plugin-ci`: build and test. Its content must be on `main` before callers reference `@main`
-   (open question 1).
-2. Template: generator, naming rule, drift script, callers, docs. Its `check` run is the first
-   real use of the shared workflow.
-3. docshelf and opencode-dev: sync from the template, rename, callers.
+1. `plugin-ci`: build and test, committed straight to `main` (the user, 2026-11-28: the repo
+   held only a `LICENSE`, and callers can then reference `@main` from the start).
+2. Template: generator, naming rule, drift script, callers, docs. Its `check` run on
+   `chore/shared-ci` is the first real use of the shared workflow. If a caller repo's Actions
+   settings don't allow reusable workflows from `rjstone/plugin-ci`, this run shows it, and the
+   maintainer changes the setting.
+3. docshelf and opencode-dev: sync from the template, rename, callers. The last commit on each
+   branch is `chore(release): v0.2.0` (version and `CHANGELOG.md`; the user, 2026-11-28).
 4. github-ninja and custom-compaction: callers and `scripts/ci.sh`.
-5. plugin-marketplace (CI only) and agent-skills (pins).
-6. Maintainer: merge the branches (`plugin-ci` first). Release docshelf and opencode-dev as
-   `v0.2.0` (release commit, then the tag). Then the marketplace entries are renamed and its
-   update job re-resolves them. Renaming before the tags exist would list the new names against
-   releases that still carry the old ones.
-7. Maintainer: update anything of their own that names the old ids (environment setup scripts,
+5. plugin-marketplace: CI changes, and both renamed plugins held at their current releases
+   (`ref: 'v0.1.0'` for docshelf, `ref: 'v0.1.1'` for opencode-dev). agent-skills: pins.
+6. Maintainer: merge the branches, the marketplace's first. Merge docshelf and opencode-dev by
+   fast-forward or with a merge commit, not by squash or rebase: `CHANGELOG.md` links commits by
+   id. Then tag each release commit `v0.2.0`. The tags start `notify-marketplace`, but the held
+   entries don't move.
+7. plugin-marketplace: one commit renames the two entries to `docshelf` and `opencode-dev` and
+   removes the holds; its update job then locks the new names to `v0.2.0`. Who pushes it is
+   settled then.
+8. Maintainer: update anything of their own that names the old ids (environment setup scripts,
    `enabledPlugins` settings).
+
+Why the hold: the marketplace's update job follows release tags and never reads a plugin's
+manifest. Without the hold, tagging `v0.2.0` would lock the entry still named `docshelf-plugin`
+to a release whose manifest says `docshelf`; renaming first would do the opposite. With it, the
+catalog never lists a name its release doesn't carry.
 
 ## Claude's calls (not decided by the user; correct any of them)
 
 - Callers use `@main` of `plugin-ci`, not a SHA or a tag.
+- The shared workflows fetch their scripts at a `ci-ref` input instead of calling sibling
+  composite actions at `@main` (added after the builder check: otherwise a `plugin-ci` branch
+  would always be tested with `main`'s actions).
+- The marketplace entries are held during the rename (rollout steps 5 to 7; added after the
+  builder check).
+- `claude plugin test` runs are counted for the `tests` badge.
 - One reusable `check` workflow holds both the check and the badges job, so the caller grants
   `contents: write` to the call. The alternative (two reusable workflows, write granted only to
   the badges call) makes each caller about three times longer.
@@ -434,21 +478,33 @@ repo-name title: that repo holds one folder per harness.
 ## Left to the builder
 
 - The exact step order inside `check`, and whether validation still runs after `ci.sh` fails.
-- How `count.sh` recognises node:test summaries (TAP `# pass N`, and the spec reporter's form if
-  it can appear).
+- Whether `count-tests.sh` also recognises node:test's spec reporter form, if it can appear in CI.
+- How the scripts are fetched at `ci-ref` (a branch name or a commit id must both work) and the
+  exact pattern `ci-ref` is checked against.
+- Whether the badges push is inline in the workflow or a third script.
 - How actionlint is installed at a pinned version in `self-test.yml`.
 - Whether `ci.sh` scripts use log groups.
 - The marker text in `AGENTS.md` and exactly where the repo-specific part ends.
 - Whether `npm run update` drops the old lock entries on a marketplace rename, or they are removed
   by hand.
-- Looking up the SHAs for `agent-skills` (`actions/setup-python`, `github/codeql-action`).
+- Looking up the SHAs for `agent-skills`: `actions/setup-python`, `github/codeql-action`, and the
+  v7 SHAs already used elsewhere for `actions/checkout` (a major bump for `bandit.yml`'s `@v4`)
+  and `actions/setup-node`.
 
-## Open questions for the user
+## Decided by the user
 
-1. **`plugin-ci`'s first commit.** The repo holds only a `LICENSE`. May its initial content go
-   straight to `main`? Callers could then reference `@main` from the start and their branch runs
-   would exercise the real thing. The alternative is a `chore/shared-ci` branch there too, with
-   every caller pointing at that branch until a final commit flips them to `@main`.
-2. **Release commits.** Should the `chore(release): v0.2.0` commits (version bump and
-   `CHANGELOG.md`) be the last commits on the docshelf and opencode-dev branches, for you to
-   merge without squashing and then tag? Or do you release after merging?
+| Date | Decision |
+|---|---|
+| 2026-11-28 | The shared CI lives in a new repo, `rjstone/plugin-ci`. |
+| 2026-11-28 | Work goes on `chore/shared-ci` in every existing repo. |
+| 2026-11-28 | Approach C: shared pipeline plus `scripts/ci.sh`. |
+| 2026-11-28 | `plugin-ci`'s initial content goes straight to its `main`. |
+| 2026-11-28 | The `chore(release): v0.2.0` commits are the last commits on the docshelf and opencode-dev branches. |
+
+## Builder check (2026-11-28)
+
+A fresh reviewer read this document against the repos and found no factual errors. Its four
+questions were settled as follows: scripts fetched at `ci-ref` (section 1); the marketplace hold
+(section 12); `claude plugin test` counted (section 2); github-ninja's base commit outside a push
+or pull request (section 9). It also asked for one look at each caller repo's Actions setting
+for reusable workflows, which rollout step 2 covers.

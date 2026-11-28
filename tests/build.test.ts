@@ -62,6 +62,16 @@ test('writes every enabled manifest, then --check is clean', () => {
   assert.deepEqual(pkg.pi, { skills: ['./skills'] });
 });
 
+test('the opencode catalog leaves out Python caches, so running tests cannot make it stale', () => {
+  const root = fixture();
+  put(root, 'skills/hello/scripts/x.py', 'pass\n');
+  write(root, plan(root));
+  put(root, 'skills/hello/scripts/__pycache__/x.cpython-312.pyc', 'c');
+  put(root, 'skills/hello/scripts/y.pyc', 'c');
+  assert.deepEqual(read(root, 'skills/index.json').skills[0].files, ['SKILL.md', 'scripts/x.py']);
+  assert.deepEqual(diff(root, plan(root)).stale, []);
+});
+
 test('check reports a hand edit as stale', () => {
   const root = fixture();
   write(root, plan(root));

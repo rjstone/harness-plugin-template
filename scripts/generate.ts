@@ -72,8 +72,9 @@ function listFiles(dir: string): string[] {
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (e.isFile()) out.push(posix(relative(dir, p)));
+      // Python caches appear whenever a skill's tests run: never list them.
+      if (e.isDirectory()) { if (e.name !== '__pycache__') walk(p); }
+      else if (e.isFile() && !e.name.endsWith('.pyc')) out.push(posix(relative(dir, p)));
     }
   };
   walk(dir);

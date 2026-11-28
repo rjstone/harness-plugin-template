@@ -276,3 +276,12 @@ test('the folder a checkout sits in does not matter', () => {
   write(moved, p);
   assert.deepEqual(diff(moved, plan(moved)), { stale: [], missing: [], leftover: [] });
 });
+
+test('an icon that is a generated path is a config error and the file is left alone', () => {
+  const root = fixture(config({ icon: '.claude-plugin/icon.png' }));
+  put(root, '.claude-plugin/icon.png', 'mine');
+  const result = plan(root);
+  assert.ok(result.errors.some((e) => e.includes(
+    'icon must not be a generated file (.claude-plugin/icon.png): keep the source icon elsewhere, such as assets/icon.png')));
+  assert.equal(readFileSync(join(root, '.claude-plugin/icon.png'), 'utf8'), 'mine');
+});

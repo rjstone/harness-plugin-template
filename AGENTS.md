@@ -38,10 +38,13 @@ in `TODO.md`.
    (commit link).
 7. Put the repo's own checks in `scripts/ci.sh` (see "Checks"). It starts with the template's
    three; add yours below them.
-8. Delete `docs/superpowers/`: it is the template's own design history, not the plugin's.
+8. In a repo just created from the template, delete the template's own files under
+   `docs/superpowers/` (its shared-CI spec and plans). A plugin's own specs and plans may live
+   there.
 9. In the repo's Actions settings, set the variable `MARKETPLACE_APP_CLIENT_ID` and the secret
    `MARKETPLACE_APP_PRIVATE_KEY`, or delete `.github/workflows/notify-marketplace.yml` if the
-   plugin isn't listed in `rjstone/plugin-marketplace`.
+   plugin isn't listed in `rjstone/plugin-marketplace` (the drift list marks that file optional,
+   so a deleted copy stays deleted).
 
 ## Rules
 
@@ -325,7 +328,11 @@ the plugin-directory checks: README ≥ 40 words, licence, file sizes), then the
 directory`. The script works with no environment set. In CI it also gets two variables:
 
 - `CI_BASE_SHA`: the pull request's base commit, else the commit before the push. Use it for
-  checks that compare against the base, such as "a changed skill needs a version bump".
+  checks that compare against the base, such as "a changed skill needs a version bump". It is
+  all zeros on the first push of a branch, and with the default shallow checkout the commit it
+  names is usually not in the clone. A check that compares against it must treat a missing or
+  all-zero base as nothing to compare. A repo that needs the history passes `fetch-depth: 0` in
+  its `check.yml`; the drift report then lists that file as differing, which is expected.
 - `CI_BADGES`: a file the script may append extra badge lines to (see "Badges").
 
 No validator exists for Codex, Copilot, VS Code, Cursor, Gemini, Qwen, Kiro, Droid, Augment,
@@ -355,10 +362,11 @@ A plugin made from the template keeps some files identical to the template's: th
 modules, its tests, `tsconfig.json`, the three workflow callers, `CLAUDE.md`, the drift script
 and its list, and this file from the `template-reference` marker to the end.
 `scripts/template-files.txt` names them (one path per line; `path :: MARKER` means from the
-first line containing MARKER to the end of the file).
+first line containing MARKER to the end of the file; `? path` marks a whole file optional: it
+is skipped while the plugin has no copy, and compared and applied once it exists).
 
 - `bash scripts/template-drift.sh` fetches the template's `main` and compares each listed file.
-  In CI it runs as the last step of `check` and prints one warning per differing file; it never
+  In CI it runs after validation and prints one warning per differing file; it never
   fails the run. It does nothing in the template itself.
 - `bash scripts/template-drift.sh --apply` copies the template's versions over the local ones.
   Review the diff and commit it.
@@ -386,7 +394,8 @@ Releasing `vX.Y.Z`:
    tag that differs from `version` in the manifest.
 4. If the plugin is listed in `rjstone/plugin-marketplace`, `notify-marketplace.yml` starts its
    update job. It needs the variable `MARKETPLACE_APP_CLIENT_ID` and the secret
-   `MARKETPLACE_APP_PRIVATE_KEY` in this repo's Actions settings. Delete the workflow otherwise.
+   `MARKETPLACE_APP_PRIVATE_KEY` in this repo's Actions settings. Delete the workflow
+   otherwise; the drift check leaves a deleted copy alone.
 
 Tags must be `vX.Y.Z` (the marketplace ignores other forms).
 

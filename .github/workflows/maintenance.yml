@@ -1,0 +1,33 @@
+# Checks for the "maintenance" branch: the drift script's tests and lint, and that every path in
+# scripts/template-files.txt exists on main. Actions are pinned to commit SHAs.
+name: maintenance
+on:
+  push:
+    branches: [maintenance]
+  pull_request:
+    branches: [maintenance]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Drift script tests
+        run: node --test tests/*.test.ts
+      - name: shellcheck
+        run: shellcheck scripts/template-drift.sh
+      - name: Every listed path exists on main
+        working-directory: main
+        run: bash ../scripts/template-drift.sh

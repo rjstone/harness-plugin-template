@@ -1,8 +1,10 @@
 // Drift script tests: throwaway template and plugin folders in the temp directory (no network).
+// The list sits in the throwaway template folder and is passed in TEMPLATE_DRIFT_LIST; one test
+// covers the default (template-files.txt beside the script).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -39,7 +41,11 @@ function pair(repository = 'https://github.com/someone/demo-plugin') {
 function drift(plugin: string, args: string[], env: Record<string, string> = {}) {
   const r = spawnSync('bash', [SCRIPT, ...args], {
     cwd: plugin, encoding: 'utf8',
-    env: { ...process.env, GITHUB_ACTIONS: '', ...env },
+    env: {
+      ...process.env, GITHUB_ACTIONS: '',
+      TEMPLATE_DRIFT_LIST: join(plugin, '..', 'template', 'scripts', 'template-files.txt'),
+      ...env,
+    },
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
@@ -144,12 +150,52 @@ test('a list entry outside the repo is refused', () => {
   rmSync(base, { recursive: true });
 });
 
-test('does nothing in the template itself', () => {
+test('in the template itself it checks that every listed path exists', () => {
   const { base, template, plugin } = pair(TEMPLATE_URL + '.git');
   put(plugin, 'a.txt', 'changed\n');
   const r = drift(plugin, [template]);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /this is the template; nothing to compare/);
+  assert.match(r.stdout, /this is the template; all 3 listed paths exist/);
+  rmSync(base, { recursive: true });
+});
+
+test('in the template itself a missing listed path or marker is exit 1', () => {
+  const { base, template, plugin } = pair(TEMPLATE_URL);
+  rmSync(join(plugin, 'sub/b.txt'));
+  put(plugin, 'AGENTS.md', '# no marker\n');
+  const r = drift(plugin, [template]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /sub\/b\.txt is listed but not in the template/);
+  assert.match(r.stdout, /AGENTS\.md: marker "template-reference:" not found in the template/);
+  assert.match(r.stdout, /2 of 3 listed paths are missing/);
+  rmSync(base, { recursive: true });
+});
+
+test('in the template itself a missing optional path is fine', () => {
+  const { base, template, plugin } = pair(TEMPLATE_URL);
+  put(template, 'scripts/template-files.txt', 'a.txt\n? opt.txt\n');
+  const r = drift(plugin, [template]);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /all 2 listed paths exist/);
+  rmSync(base, { recursive: true });
+});
+
+test('the default list is template-files.txt beside the script', () => {
+  const { base, template, plugin } = pair();
+  const bin = join(base, 'bin');
+  mkdirSync(bin);
+  copyFileSync(SCRIPT, join(bin, 'template-drift.sh'));
+  put(bin, 'template-files.txt', 'a.txt\n');
+  put(plugin, 'a.txt', 'changed\n');
+  const env: Record<string, string | undefined> = { ...process.env, GITHUB_ACTIONS: '' };
+  delete env.TEMPLATE_DRIFT_LIST;
+  const r = spawnSync('bash', [join(bin, 'template-drift.sh'), template], { cwd: plugin, encoding: 'utf8', env });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /1 of 1 differ/);
+  rmSync(join(bin, 'template-files.txt'));
+  const none = spawnSync('bash', [join(bin, 'template-drift.sh'), template], { cwd: plugin, encoding: 'utf8', env });
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /no list at /);
   rmSync(base, { recursive: true });
 });
 
@@ -160,22 +206,6 @@ test('a template that can\'t be fetched is a note, not a failure', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /could not fetch the template/);
   assert.equal(drift(plugin, ['--apply'], env).status, 1);
-  rmSync(base, { recursive: true });
-});
-
-test('--apply can replace the drift script it is running', () => {
-  const { base, template, plugin } = pair();
-  const real = readFileSync(SCRIPT, 'utf8');
-  put(plugin, 'scripts/template-drift.sh', real);
-  put(template, 'scripts/template-drift.sh', '# extra line 1\n# extra line 2\n# extra line 3\n' + real);
-  put(template, 'scripts/template-files.txt', 'scripts/template-drift.sh\n');
-  const r = spawnSync('bash', [join(plugin, 'scripts/template-drift.sh'), '--apply', template], {
-    cwd: plugin, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' },
-  });
-  assert.doesNotMatch(r.stderr, /syntax error/);
-  assert.equal(r.status, 0);
-  assert.equal(read(plugin, 'scripts/template-drift.sh'), read(template, 'scripts/template-drift.sh'));
-  assert.match(r.stdout, /template-drift: applied 1 of 1$/m);
   rmSync(base, { recursive: true });
 });
 

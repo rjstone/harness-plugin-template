@@ -2,7 +2,7 @@
 
 [![check](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/check.svg)](https://github.com/rjstone/harness-plugin-template/actions/workflows/check.yml)
 ![tests](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/tests.svg)
-![version](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/version.svg)
+[![version](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/version.svg)](https://github.com/rjstone/harness-plugin-template/releases)
 ![license](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/license.svg)
 
 A template for one coding-agent plugin that installs, from the same repository, into Claude
@@ -12,12 +12,15 @@ and Pi, and through `npx skills`.
 
 You write skills (and optionally agents, hooks, MCP servers and code) once. A small generator
 writes every harness's manifest from one file, `plugin.config.json`, so the name, version and
-description are kept in one place. CI fails if a generated file is out of date.
+description are kept in one place. CI fails if a generated file is out of date. CI is three
+small workflows that call the shared ones in
+[rjstone/plugin-ci](https://github.com/rjstone/plugin-ci), so a fix there reaches every plugin.
 
 ## Using the template
 
-1. Create a repository from this template. Name it after the plugin (lowercase, hyphens).
-2. Edit `plugin.config.json`: name, description, author, URLs, and which harnesses to ship to.
+1. Create a repository from this template and name it `<name>-plugin` (lowercase, hyphens).
+2. Edit `plugin.config.json`: `name` (`<name>`), description, author, URLs, and which harnesses
+   to ship to.
 3. Replace `skills/example/` with your skills and `assets/icon.png` with your icon.
 4. Run `node scripts/build.ts` (Node 22.18 or later) and commit what it writes.
 

@@ -13,6 +13,5 @@
     "template",
     "skills",
     "agent-plugins"
-  ],
-  "icon": "./assets/icon.png"
+  ]
 }

@@ -1,8 +1,9 @@
 # harness-plugin-template
 
+[![version](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/version.svg)](https://github.com/rjstone/harness-plugin-template/releases)
+[![skills](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/skills.svg)](https://github.com/rjstone/harness-plugin-template/tree/main/skills)
 [![check](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/check.svg)](https://github.com/rjstone/harness-plugin-template/actions/workflows/check.yml)
 ![tests](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/tests.svg)
-[![version](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/version.svg)](https://github.com/rjstone/harness-plugin-template/releases)
 ![license](https://raw.githubusercontent.com/rjstone/harness-plugin-template/badges/license.svg)
 
 A template for one coding-agent plugin that installs, from the same repository, into Claude

@@ -6,3 +6,8 @@ cd "$(dirname "$0")/.."
 npm test
 node scripts/build.ts --check
 npm run typecheck
+# README badge: the number of skills (appended only in CI, where CI_BADGES names a file).
+if [ -n "${CI_BADGES:-}" ]; then
+  skills=$(find skills -mindepth 2 -maxdepth 2 -name SKILL.md | wc -l | tr -d ' ')
+  echo "skills|skills|$skills|blue" >> "$CI_BADGES"
+fi

@@ -8,6 +8,7 @@ scripts/build.ts
 scripts/generate.ts
 scripts/types.ts
 scripts/frontmatter.ts
+scripts/release.sh
 tests/build.test.ts
 tsconfig.json
 .github/workflows/check.yml

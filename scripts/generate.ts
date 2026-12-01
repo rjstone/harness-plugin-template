@@ -87,14 +87,20 @@ tag_pattern = "v[0-9]+\\.[0-9]+\\.[0-9]+$"
 sort_commits = "oldest"
 `;
 
-// cliff.toml (the git-cliff changelog config). Only the commit link depends on the config.
-function cliffToml(repository: string | undefined): string {
+// cliff.toml (the git-cliff changelog config). The commit link and any commit preprocessors
+// depend on the config.
+function cliffToml(repository: string | undefined, pre: { pattern: string; replace: string }[] = []): string {
   const short = '{{ commit.id | truncate(length=7, end="") }}';
   const base = repository?.replace(/(\.git|\/)+$/, '');
   const commit = base
     ? `([${short}](${base}/commit/{{ commit.id }}))\\`
     : `(${short})\\`;
-  return CLIFF_TEMPLATE.replaceAll('@@TICK@@', '`').replace('@@COMMIT@@', () => commit);
+  // JSON string escapes are valid in TOML basic strings.
+  const preprocessors = pre.length
+    ? `commit_preprocessors = [\n${pre.map((p) => `  { pattern = ${JSON.stringify(p.pattern)}, replace = ${JSON.stringify(p.replace)} },`).join('\n')}\n]\n`
+    : '';
+  return CLIFF_TEMPLATE.replaceAll('@@TICK@@', '`').replace('@@COMMIT@@', () => commit)
+    .replace('commit_parsers = [', () => `${preprocessors}commit_parsers = [`);
 }
 const COPILOT_AGENTS_DIR = 'com.github.copilot/agents';
 
@@ -423,7 +429,7 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
   }), c.packageJson)));
 
   // cliff.toml: always written; the commit link comes from `repository`.
-  files.set('cliff.toml', cliffToml(c.repository));
+  files.set('cliff.toml', cliffToml(c.repository, c.changelog?.commitPreprocessors));
 
   return { files, errors, warnings };
 }

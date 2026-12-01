@@ -38,7 +38,7 @@ generator; **opt** = add it when the plugin uses it; **[U]** = not confirmed in 
 | `.muse-plugin/plugin.json`, `.muse-plugin/marketplace.json` | Muse (off by default) |
 | `skills/index.json` | opencode HTTP skill catalog |
 | `package.json` | always: dev scripts, plus Pi's `pi` key and opencode's `exports` when on |
-| `cliff.toml` | always: git-cliff changelog config |
+| `cliff.toml` | always: git-cliff changelog config (commit link from `repository`, extra `commit_preprocessors` from `changelog`) |
 
 `--check` writes nothing and exits 1 if any output is missing, stale or left over, or the
 config or content has an error. `--root <dir>` runs it on another folder. Never edit an output

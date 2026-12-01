@@ -331,3 +331,17 @@ test('a hand-edited cliff.toml is stale', () => {
   writeFileSync(join(root, 'cliff.toml'), readFileSync(join(root, 'cliff.toml'), 'utf8') + '# edit\n');
   assert.ok(diff(root, plan(root)).stale.includes('cliff.toml'));
 });
+
+test('changelog.commitPreprocessors go into cliff.toml before the commit parsers', () => {
+  const pre = [{ pattern: '^Merge pull request #10 from x/y', replace: 'feat(skills): add y (#10)' }];
+  const root = fixture(config({ changelog: { commitPreprocessors: pre } }));
+  put(root, '.opencode/plugins/demo-plugin.js', 'export default {};');
+  const p = plan(root);
+  assert.deepEqual(p.errors, []);
+  write(root, p);
+  const toml = readFileSync(join(root, 'cliff.toml'), 'utf8');
+  const line = '  { pattern = "^Merge pull request #10 from x/y", replace = "feat(skills): add y (#10)" },';
+  assert.ok(toml.includes(`commit_preprocessors = [\n${line}\n]\ncommit_parsers = [`), toml);
+  const bad = plan(fixture(config({ changelog: { commitPreprocessors: [{ pattern: 1 }] } })));
+  assert.ok(bad.errors.some((e) => /changelog\.commitPreprocessors/.test(e)), bad.errors.join('\n'));
+});

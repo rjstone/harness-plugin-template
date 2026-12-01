@@ -198,7 +198,7 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
 | `icon` | path inside the repo | copied to `.claude-plugin/icon.png`; Codex `logo`/`composerIcon`, Cursor and Antigravity `logo` |
 | `category` | e.g. `Developer Tools` | Codex |
 | `harnesses` | one boolean per output group (below) | which files exist |
-| `ci` | **required** `{repo, ref, templateRepo?, notifyMarketplace?}`; `repo`/`templateRepo` are `owner/repo`, `ref` matches `[\w./-]+` | `.github/workflows/check.yml`, `release.yml` and (when `notifyMarketplace`) `notify-marketplace.yml`: the `uses:` lines and `template-repo:` |
+| `ci` | **required** `{repo, ref, templateRepo?, fetchDepth?, notifyMarketplace?}`; `repo`/`templateRepo` are `owner/repo`, `ref` matches `[\w./-]+` | `.github/workflows/check.yml`, `release.yml` and (when `notifyMarketplace`) `notify-marketplace.yml`: the `uses:` lines, `fetch-depth:` (`fetchDepth`, a non-negative integer; 0 = full history) and `template-repo:` |
 | `agentPlugins`, `codex`, `claude`, `claudeMarketplace`, `cursor`, `antigravity`, `gemini`, `kimi`, `muse`, `packageJson` | optional objects | deep-merged into that one file (`codex` into `extensions["com.openai"]`); arrays are replaced, not merged |
 | `changelog` | optional `{commitPreprocessors: [{pattern, replace}]}` | `cliff.toml` `commit_preprocessors`, e.g. to give a squash merge that kept GitHub's "Merge pull request" title its conventional title |
 
@@ -352,8 +352,8 @@ directory`. The script works with no environment set. In CI it also gets two var
   checks that compare against the base, such as "a changed skill needs a version bump". It is
   all zeros on the first push of a branch, and with the default shallow checkout the commit it
   names is usually not in the clone. A check that compares against it must treat a missing or
-  all-zero base as nothing to compare. A repo that needs the history passes `fetch-depth: 0` in
-  its `check.yml`; the drift report then lists that file as differing, which is expected.
+  all-zero base as nothing to compare. A repo that needs the history sets `ci.fetchDepth: 0` in
+  `plugin.config.json` and rebuilds.
 - `CI_BADGES`: a file the script may append extra badge lines to (see "Badges").
 
 No validator exists for Codex, Copilot, VS Code, Cursor, Gemini, Qwen, Kiro, Droid, Augment,

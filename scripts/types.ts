@@ -28,6 +28,7 @@ export interface CiConfig {
   repo: string; // owner/repo that holds the reusable plugin-*.yml workflows
   ref: string; // branch or tag of that repo
   templateRepo?: string; // owner/repo for the drift report; omitted = no drift report
+  fetchDepth?: number; // check.yml fetch-depth input (0 = full history); omitted = the shared default
   notifyMarketplace?: boolean; // write the notify-marketplace.yml caller
 }
 
@@ -168,7 +169,7 @@ export function validateConfig(raw: unknown): string[] {
       errors.push('changelog.commitPreprocessors must be a list of {pattern, replace} strings');
     }
   }
-  if (c.ci === undefined) errors.push('ci is required: {repo, ref, templateRepo?, notifyMarketplace?}');
+  if (c.ci === undefined) errors.push('ci is required: {repo, ref, templateRepo?, fetchDepth?, notifyMarketplace?}');
   else if (!isObject(c.ci)) errors.push('ci must be an object');
   else {
     const OWNER_REPO = /^[\w.-]+\/[\w.-]+$/;
@@ -176,6 +177,9 @@ export function validateConfig(raw: unknown): string[] {
     if (typeof c.ci.ref !== 'string' || !/^[\w./-]+$/.test(c.ci.ref)) errors.push('ci.ref must be a non-empty branch or tag name ([\\w./-]+)');
     if (c.ci.templateRepo !== undefined && (typeof c.ci.templateRepo !== 'string' || !OWNER_REPO.test(c.ci.templateRepo))) {
       errors.push('ci.templateRepo must be owner/repo');
+    }
+    if (c.ci.fetchDepth !== undefined && (typeof c.ci.fetchDepth !== 'number' || !Number.isInteger(c.ci.fetchDepth) || c.ci.fetchDepth < 0)) {
+      errors.push('ci.fetchDepth must be a non-negative integer');
     }
     if (c.ci.notifyMarketplace !== undefined && typeof c.ci.notifyMarketplace !== 'boolean') {
       errors.push('ci.notifyMarketplace must be true or false');

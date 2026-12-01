@@ -372,8 +372,11 @@ function ciCallers(ci: CiConfig): Map<string, string> {
   const fill = (t: string, n: string, template = '') => t.replaceAll('@@TICK@@', '`').replaceAll('@@EXPR@@', '$')
     .replace('@@USES@@', () => uses(n)).replace('@@TEMPLATE@@', () => template);
   const out = new Map<string, string>();
-  out.set(CALLER_PATHS.check, fill(CHECK_CALLER, 'check',
-    ci.templateRepo ? `    with:\n      template-repo: ${ci.templateRepo}   # drift report; see AGENTS.md\n` : ''));
+  const withLines = [
+    ci.fetchDepth !== undefined ? `      fetch-depth: ${ci.fetchDepth}   # history for checks that compare against the base\n` : '',
+    ci.templateRepo ? `      template-repo: ${ci.templateRepo}   # drift report; see AGENTS.md\n` : '',
+  ].join('');
+  out.set(CALLER_PATHS.check, fill(CHECK_CALLER, 'check', withLines ? `    with:\n${withLines}` : ''));
   out.set(CALLER_PATHS.release, fill(RELEASE_CALLER, 'release'));
   if (ci.notifyMarketplace) out.set(CALLER_PATHS.notify, fill(NOTIFY_CALLER, 'notify-marketplace'));
   return out;

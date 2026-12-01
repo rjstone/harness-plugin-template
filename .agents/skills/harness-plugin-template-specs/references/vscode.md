@@ -1,8 +1,8 @@
 # VS Code agent plugins (experimental)
 
-Full docs (checked 2026-12-01; fetched via a scraping proxy because direct fetch was blocked):
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01; fetched via a scraping proxy because direct fetch was blocked):
 - https://code.visualstudio.com/docs/agents/reference/agent-plugin-reference - manifests, layouts, hooks, MCP, formats
-- https://code.visualstudio.com/docs/agent-customization/agent-plugins - end-user page; NOT fetched, claims from it are [U]
+- https://code.visualstudio.com/docs/agent-customization/agent-plugins - end-user page (install, update, settings); read 2026-12-01, adds no layout rules beyond the reference page
 
 ## Manifest
 VS Code auto-detects the format from the root manifest and format-specific paths:
@@ -14,7 +14,7 @@ VS Code auto-detects the format from the root manifest and format-specific paths
 | Claude | `.claude-plugin/plugin.json` |
 | Legacy OpenPlugin | `.plugin/plugin.json` |
 
-A root `plugin.json` declaring the canonical Agent Plugins `$schema` uses Agent Plugins semantics; without it the Copilot format is the default. Whether an Agent Plugins root manifest beats `.claude-plugin/plugin.json` when both exist is not stated on this page [U] (Copilot CLI states it does).
+A root `plugin.json` declaring the canonical Agent Plugins `$schema` uses Agent Plugins semantics; without it the Copilot format is the default. Both docs pages (re-read 2026-12-01) say VS Code "auto-detects the plugin format by checking the root manifest and format-specific manifest paths", that a root `plugin.json` declaring the canonical Agent Plugins `$schema` "uses Agent Plugins semantics", and that Copilot is only the default "when no other format marker is found". So the `$schema` marker should win over `.claude-plugin/plugin.json`, but no sentence says so for the both-present case [U] (Copilot CLI states it outright; see copilot-cli.md). The tables name only the 1.0.0 `$schema`; 1.1.0 is not documented for VS Code. The end-user page adds: legacy Copilot names allow lowercase letters, digits, hyphens (no periods); Agent Plugins 1.0 names also allow periods; skill `name` must be plain kebab-case or the skill is silently skipped.
 
 Agent Plugins fields: same as the standard (`$schema`, `name` required; `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords`, `extensions` optional). Skills and MCP are not listed in the manifest; agents, hooks, commands and MCP definitions are not top-level manifest fields.
 
@@ -46,6 +46,6 @@ Claude format: MCP `.mcp.json`, hooks `hooks/hooks.json`. Copilot format: hooks 
 - Plugin hooks run in addition to workspace/user hooks.
 
 ## Open questions
-- No icon/logo requirement stated on the fetched page [U].
-- Rules component format not described on this page beyond the directory [U].
-- Detection precedence when several manifests exist is not fully specified [U].
+- No icon/logo requirement on either VS Code page (re-read 2026-12-01) [U].
+- Rules component format is not described on either page beyond `com.github.copilot/rules/` [U].
+- Detection precedence when several manifests exist is only implied (see Manifest) [U].

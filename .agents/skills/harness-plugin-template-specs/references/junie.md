@@ -1,15 +1,16 @@
 # JetBrains Junie CLI
 
-Full docs (checked 2026-12-01):
-- https://junie.jetbrains.com/docs/junie-cli-extensions.html - extensions, marketplaces, install scopes, storage (fetched through Firecrawl; host not reachable from the session network; page last modified 30 November 2026). Junie calls plugins "extensions"; `/extensions` has aliases `/plugin`, `/plugins`.
-- https://junie.jetbrains.com/docs/junie-cli-hooks.html - extension hooks file (read through a Firecrawl query; summarised answer, not full text)
-- https://github.com/JetBrains/junie-extensions - JetBrains' own marketplace repo; the only source found for the per-extension layout and `extension.json` (README + sample files; secondary, not the docs page) [U]
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01):
+- https://junie.jetbrains.com/docs/junie-cli-extensions.html - extensions, marketplaces, install scopes, storage (full page re-read; page last modified 30 November 2026). Junie calls plugins "extensions"; `/extensions` has aliases `/plugin`, `/plugins`.
+- https://junie.jetbrains.com/docs/junie-cli-hooks.html - extension hooks file (full page read; "Packaging hooks in an extension")
+- https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html - MCP files; names only `.junie/mcp/mcp.json` and `~/.junie/mcp/mcp.json`, nothing on extensions' MCP files
+- https://github.com/JetBrains/junie-extensions - JetBrains' own marketplace repo (README, `.junie-extension/marketplace.json`); the only source for the per-extension layout and `extension.json`. Official repo, not a docs page: it shows JetBrains' own layout, not a loader contract
 
 ## Manifest
 - **Marketplace** (documented): a git repo, a local directory, or a direct URL to a `marketplace.json`. Two formats in all three cases: native `.junie-extension/marketplace.json`, or Claude `.claude-plugin/marketplace.json`. For git/local sources one of these must be at the source root. Adding: `/extensions marketplace add <spec>` (spec: `owner/repo`, GitHub or any git URL, `git@...`, local path, `file:///...`, or raw `marketplace.json` URL). Which file wins when both exist is not stated [U].
-- **Extension manifest** (not documented on the extensions page): in JetBrains' repo each extension folder has `extension.json` containing only `name` and `description` [U]. Whether Junie reads `.claude-plugin/plugin.json` of an extension is not stated on the docs page, but a Claude marketplace is accepted [U].
+- **Extension manifest** (not documented on the extensions page): in JetBrains' repo README each extension folder has `extension.json` ("name + description"); no docs page defines it or its fields, so whether it is required is unknown [U]. Whether Junie reads `.claude-plugin/plugin.json` of an extension is not stated on the docs page, but a Claude marketplace is accepted [U].
 
-Native marketplace shape (from JetBrains' marketplace file, not from the docs page) [U]:
+Native marketplace shape (from JetBrains' `.junie-extension/marketplace.json` in the official repo, not from the docs page; confirmed 2026-12-01):
 ```json
 {"name": "junie-extensions", "owner": {"name": "JetBrains", "email": "..."},
  "metadata": {"description": "...", "version": "1.0.0", "homepage": "..."},
@@ -20,7 +21,7 @@ Note the array key is `extensions` (not `plugins`) in the native file; the Claud
 
 | extension.json field | Req | Notes |
 |---|---|---|
-| `name` | yes [U] | Only field besides description in the sample |
+| `name` | yes [U] | Only field besides description in the README layout; requirement not documented |
 | `description` | yes [U] | |
 
 ## Component paths
@@ -28,10 +29,10 @@ Docs list what an extension can package: agent skills, MCP servers, subagents, c
 
 | Component | Default path | Manifest field | Adds or replaces |
 |---|---|---|---|
-| Skills | `skills/<name>/SKILL.md` (junie-extensions README) [U] | none | n/a |
-| Subagents | `agents/` (README) [U] | none | n/a |
-| Guidelines | `guidelines/` (README) [U] | none | n/a |
-| MCP servers | `mcp/.mcp.json` in the sample repo's layout [U] | none | n/a |
+| Skills | `skills/<name>/SKILL.md` (junie-extensions README) | none | n/a |
+| Subagents | `agents/` (README) | none | n/a |
+| Guidelines | `guidelines/` (README) | none | n/a |
+| MCP servers | `mcp/.mcp.json` per the junie-extensions README; a root `.mcp.json` is not mentioned anywhere [U] | none | n/a |
 | Commands | not documented on fetched pages [U] | none | n/a |
 | Hooks | `hooks/hooks.json` at the extension root ("Claude plugin layout") | none | n/a |
 | Icon, rules | none documented | none | n/a |
@@ -51,4 +52,3 @@ Docs list what an extension can package: agent skills, MCP servers, subagents, c
 - Per-extension manifest: `extension.json` (JetBrains repo) vs Claude `plugin.json`; the docs page itself says neither [U].
 - Precedence when both `.junie-extension/marketplace.json` and `.claude-plugin/marketplace.json` exist [U].
 - Where commands live, whether MCP is read from `.mcp.json` at the extension root or `mcp/.mcp.json` [U].
-- The hooks answer is a summarised query result, not the full page [U].

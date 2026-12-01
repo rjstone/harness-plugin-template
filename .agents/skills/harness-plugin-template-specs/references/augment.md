@@ -1,11 +1,11 @@
 # Augment Auggie CLI
 
-Full docs (checked 2026-12-01):
-- https://docs.augmentcode.com/cli/plugins - plugins, marketplaces, `.augment-plugin`, Claude compatibility, variables. Fetched through a Firecrawl scrape (the docs host was not reachable from the session network). Page is for "Auggie 1.x.x (prerelease)".
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01):
+- https://docs.augmentcode.com/cli/plugins - plugins, marketplaces, `.augment-plugin`, Claude compatibility, variables. Full page re-read with Crawl4AI; it adds nothing on the open items below. Page is for "Auggie 1.x.x (prerelease)".
 
 ## Manifest
 - Native: `.augment-plugin/plugin.json` in each plugin; `.augment-plugin/marketplace.json` at a marketplace root.
-- Also recognized: `.claude-plugin/` ("backwards compatible"; "Auggie recognizes both `.augment-plugin` and `.claude-plugin` directories"; plugin.json schema compatible). For dual-format plugins the docs advise `.augment-plugin` as primary and say Auggie also checks `.claude-plugin`. Precedence when both exist is not stated [U].
+- Also recognized: `.claude-plugin/` ("backwards compatible"; "Auggie recognizes both `.augment-plugin` and `.claude-plugin` directories"; plugin.json schema compatible). For dual-format plugins the docs advise `.augment-plugin` as primary and say Auggie also checks `.claude-plugin`. Precedence when both exist is not stated [U] (re-checked 2026-12-01).
 - Plugins are distributed through marketplaces (Git repositories). The only documented install paths are a marketplace (`auggie plugin marketplace add owner/repo`, then enable in `/plugins`) and `auggie --plugin-dir <marketplace dir>` (one run; the docs example passes a marketplace directory, though the best-practices text also passes a plugin dir `./my-plugin`).
 
 Minimal plugin.json shown in docs:

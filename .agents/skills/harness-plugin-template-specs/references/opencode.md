@@ -1,9 +1,11 @@
 # opencode (v2)
 
-Full docs (checked 2026-12-01):
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01):
 - https://opencode.ai/docs/build/plugins/ - plugin package format, exports subpaths, plugin id
 - https://opencode.ai/docs/plugins/ - plugin directories, `plugins` config key, `opencode plugin add`
 - https://opencode.ai/docs/skills/ - skill locations, `skills` config key, HTTP skill catalog
+- https://github.com/anomalyco/opencode/issues/52300 - maintainer comment: local plugin directory resolution (`main` not read; `exports` needs `name`)
+- https://github.com/anomalyco/opencode/issues/55084 - a Git-installed package with `exports` loads (server part active)
 
 Only package/manifest/path facts are recorded here (no plugin API).
 
@@ -16,7 +18,7 @@ There is no opencode-specific manifest. A plugin is an npm-style package whose `
 | `exports["./tui"]` | no | path | TUI part (a TUI-only package is listed in `cli.json`, not `opencode.json`) |
 | `exports["./gui-experimental"]` | no | path | GUI part, e.g. `./dist/gui-experimental.cjs` |
 | `exports["./rpc"]` | no | path | RPC part |
-| `main` | not documented | - | the build-plugins page does not mention `main` [U] |
+| `main` | not read for a local plugin directory; undocumented for installed packages | - | maintainer (issues/52300): in v2 a local directory resolves through `exports` only when its `package.json` also has a `name`, else root `server`/`index`; "`main` isn't read". Whether an npm/Git-installed package honours `main` without `exports` is not documented or confirmed [U] |
 
 Local plugin directory WITHOUT `exports`: root files are used by name: `server` (else `index`), `tui`, `rpc`, each as `.ts`, `.tsx` or `.js`; `gui-experimental.cjs` (or `.js`). So a root `index.js` is the directory-form server entry.
 
@@ -49,6 +51,6 @@ A `plugins/` folder beside a project-root `opencode.json(c)` is NOT auto-discove
 - Skills with `disable-model-invocation: true` or `metadata.opencode/autoinvoke: false` are hidden from the model's list.
 
 ## Open questions
-- Whether `main` in package.json is honoured by opencode v2 (docs show only `exports`) [U].
-- Whether a root `index.js` directory form requires `exports` to be absent (the docs say the root-file fallback is for directories "without `exports`").
-- Whether the `.opencode/plugins/<name>.js` single-file form is picked up when installed via `opencode plugin add github:` (that command installs a package; the file would be reached only through `exports`/root-file lookup).
+- Whether an installed (npm/Git) package with `main` and no `exports` loads in v2. Checked: build-plugins and plugins docs (silent), issues/52300 (a local directory ignores `main`; a commenter says installed packages "do resolve `exports`"); one comment in issues/46551 claims `exports/main` for packages, unverified [U]. Safe choice: always ship `exports`.
+- Answered (issues/52300, maintainer): for a local directory the root-file fallback (`server`, else `index`) applies when `package.json` has no `name` and `exports`; with both, `exports` wins.
+- `opencode plugin add github:<owner>/<repo>` installs the repo as a package and loads its `exports` (a Git-installed package with `exports["."]` and `exports["./tui"]` was reported active in issues/55084), so `exports["."]` = `./.opencode/plugins/<name>.js` should resolve like any path. No source states this form explicitly and no install was run [U].

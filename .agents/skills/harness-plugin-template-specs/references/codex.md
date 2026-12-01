@@ -1,8 +1,8 @@
 # OpenAI Codex plugins
 
-Full docs (checked 2026-12-01; fetched via a scraping proxy because direct fetch was blocked):
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01; fetched via a scraping proxy because direct fetch was blocked):
 - https://developers.openai.com/plugins/build/plugins - packaging, structure, marketplace file, hooks
-- https://developers.openai.com/plugins/deploy/submission - manifest field limits for submission ("Automatically provide submission and review information"); fetched through a summarising query, so exact wording [U]
+- https://developers.openai.com/plugins/deploy/submission - manifest field limits for submission ("Automatically provide submission and review information"); read in full 2026-12-01
 
 ## Manifest
 - New packages: root `plugin.json` in Agent Plugins format (portable entry point). OpenAI also accepts legacy and Claude-compatible manifests.
@@ -11,19 +11,19 @@ Full docs (checked 2026-12-01; fetched via a scraping proxy because direct fetch
 - Keep only `plugin.json` inside `.codex-plugin/`; hooks, `.app.json` and other resources stay at the plugin root.
 - Plugin name: stable kebab-case; used as plugin id and component namespace.
 
-Portable fields: see agent-plugins.md. OpenAI-specific, in `extensions["com.openai"]`:
+Portable fields: see agent-plugins.md. Submission limits (submission page): `name` <= 64 chars, lowercase letters, digits, single hyphens; `description` <= 4000 chars (required in Codex format); `version` explicit semver for submission (required in Codex format); `author.name` <= 120, `email` <= 320, `url` HTTPS <= 2048 (`author.name` required in Codex format); `homepage` HTTPS <= 2048; `keywords` <= 25. OpenAI-specific, in `extensions["com.openai"]`:
 
 | Field | Req | Type / format | Notes |
 |---|---|---|---|
-| `interface.displayName` | submission: yes | string | <= 30 chars |
+| `interface.displayName` | submission: yes | string | <= 30 chars (submission page) |
 | `interface.shortDescription` | submission: yes | string | <= 30 chars |
-| `interface.longDescription` | submission: yes | string | <= 4000 chars |
+| `interface.longDescription` | submission: yes | string | <= 4000 chars (tasks, users, limits) |
 | `interface.category` | submission: yes | string | dashboard category title, e.g. Productivity, Developer Tools |
-| `interface.developerName` | no (in docs example) | string | |
+| `interface.developerName` | submission: yes | string | <= 80 chars; the directory name comes from the verified developer identity |
 | `interface.capabilities` | optional (Agent Plugins); required in Codex format | string[] | <= 20 items, <= 120 chars each; `[]` allowed |
-| `interface.defaultPrompt` | no | string or string[] | up to 3, <= 128 chars each |
-| `interface.brandColor` | no | `#RRGGBB` | >= 2:1 contrast on white |
-| `interface.websiteURL`, `privacyPolicyURL`, `termsOfServiceURL` | no | URL | |
+| `interface.defaultPrompt` | no | string or string[] | up to 3, <= 128 chars each, unique |
+| `interface.brandColor` | no | `#RRGGBB` | >= 2:1 contrast on white; `brandColorDark` likewise |
+| `interface.websiteURL`, `supportURL`, `privacyPolicyURL`, `termsOfServiceURL` | only for MCP review (all four); not for skills-only | HTTPS URL, <= 1024 chars, no credentials | package `homepage` / `author.url` do not fill them |
 | `interface.composerIcon` | required in Codex format | `./` path | |
 | `interface.logo` | required in Codex format; primary icon for submission | `./` path | |
 | `hooks` | no | path, path[], inline object, or inline object[] | explicit value replaces default discovery |
@@ -57,6 +57,6 @@ Portable fields: see agent-plugins.md. OpenAI-specific, in `extensions["com.open
 - Plugin ZIPs with `apps`/`.app.json` or hooks cannot currently be submitted.
 
 ## Open questions
-- Whether `hooks: {}` (empty inline object) counts as an explicit value that suppresses `hooks/hooks.json` discovery: docs say an explicit value (path, array, inline object) replaces discovery but do not show an empty object [U].
-- Whether `.claude-plugin/marketplace.json` entries lacking `policy`/`category` load in Codex: docs say entries "always" need them but only for the native format [U].
+- Whether `hooks: {}` (empty inline object) suppresses `hooks/hooks.json` discovery: build page (re-read 2026-12-01) says the field "can be a single path, an array of paths, an inline hooks object, or an array of inline hooks objects. An explicit value replaces default-file discovery". An empty object is an inline hooks object, so it very likely suppresses discovery, but no page shows or states it [U]. Superpowers' `.codex-plugin` uses `hooks: {}` (circumstantial).
+- Whether `.claude-plugin/marketplace.json` entries lacking `policy`/`category` load in Codex: the build page lists it only as a "legacy-compatible marketplace" and says "Always include `policy.installation`, `policy.authentication`, and `category` on each plugin entry"; the Claude-plugin submission guide (developers.openai.com/plugins/guides/submit-claude-plugin) says only not to rely on `.claude-plugin/marketplace.json` for submission. No page says what happens without them [U]. Needs a real test.
 - Submission limits apply to publishing, not to local/marketplace installs.

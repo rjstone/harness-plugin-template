@@ -1,7 +1,8 @@
 # Devin
 
-Full docs (checked 2026-12-01; read via Firecrawl scrape because WebFetch could not reach docs.devin.ai):
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01; fetched via a scraping proxy because direct fetch was blocked):
 - https://docs.devin.ai/cli/extensibility/plugins/overview - Devin CLI plugins (manifest, compatible formats, MCP, dependencies, install).
+- https://docs.devin.ai/cli/extensibility/hooks/overview - hooks JSON format and where hooks live.
 
 ## Manifest
 Devin's own: `.devin-plugin/plugin.json`. Documented precedence: `.devin-plugin/plugin.json` > `.claude-plugin/plugin.json` > root `plugin.json` (Agent Plugins 1.0.0). A repo with none of them but `skills/<name>/SKILL.md` installs as a skills-only plugin named after the repo (skills.sh layout).
@@ -25,7 +26,7 @@ Devin's own: `.devin-plugin/plugin.json`. Documented precedence: `.devin-plugin/
 | Rules (always-on) | `AGENTS.md` at plugin root | none | always loaded |
 | Rules (triggered) | `rules/*.md` (Windsurf-style `trigger` frontmatter) | none | loaded independently of `skills` |
 | Subagents | `agents/<name>.md` or `agents/<name>/AGENT.md`; named `<plugin>:<name>`; local agents only (CLI, Desktop) | none | n/a |
-| Hooks | `hooks.json` at plugin root (not `hooks/hooks.json`) | none | n/a; schema not given on this page [U] |
+| Hooks | `hooks.json` at plugin root (not `hooks/hooks.json`) | none | n/a; links to Devin's lifecycle-hooks format (below); wrapper key not stated [U] |
 | MCP | `.mcp.json` at root; `mcp.json` too for Agent Plugins root-manifest plugins | `mcpServers` | inline non-empty map or `exclusive: true` suppresses root files; path list adds; first source wins on name collision |
 | Commands | not documented | | |
 
@@ -33,6 +34,7 @@ Devin's own: `.devin-plugin/plugin.json`. Documented precedence: `.devin-plugin/
 - Root `plugin.json` (Agent Plugins) plugins: root `mcp.json` is read after `.mcp.json` (`.mcp.json` wins on collision). MCP entries may use `type` (`stdio`, `streamable-http`, `sse`) instead of `transport`. `${PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_ROOT}` expand to the plugin root; `${PLUGIN_DATA}` (args, env, cwd) only for root-`plugin.json` plugins. `./`-prefixed `command` resolves against the plugin root. Legacy Devin/Claude layouts never read `mcp.json` unless declared in the manifest. `${NAME}` placeholders for credentials; client secrets in MCP config are rejected.
 - Claude layout via `.claude-plugin/plugin.json`: root `.mcp.json` and manifest `mcpServers` honored.
 - Hooks are best effort, fail open; cloud sessions run command hooks only.
+- Hooks format (hooks overview page): Claude-style, Devin's own JSON: event names `PreToolUse`, `PostToolUse`, `PermissionRequest`, `UserPromptSubmit`, `Stop`, `PostCompaction`, `SessionStart`, `SessionEnd`; each event holds `[{"matcher": "<regex>", "hooks": [{"type": "command"|"prompt", "command": ...}]}]`. In `.devin/hooks.v1.json` the object is the entire file (no wrapper); elsewhere it sits under a `"hooks"` key (`.devin/config.json`, `.claude/settings.json`). The page describes plugin `hooks.json` only as "lifecycle hooks", so the plugin file is presumably the bare form (as `hooks.v1.json`) [U]. It is not Agent Plugins 1.1's schema as far as any page shows.
 - Install: `devin plugins install owner/repo`, `owner/repo#subpath`, git URL, or `--local ./dir`. Repo-level config `.devin/config.json`.
 
 ## Rules and limits
@@ -42,6 +44,6 @@ Devin's own: `.devin-plugin/plugin.json`. Documented precedence: `.devin-plugin/
 - One repo (or one `git-subdir`) is one plugin.
 
 ## Open questions
-- Schema of `hooks.json` (linked "lifecycle hooks" page not read) [U].
+- Whether a plugin's root `hooks.json` is the bare object (like `.devin/hooks.v1.json`) or wrapped in `"hooks"`: the plugins page only links to the lifecycle-hooks format [U].
 - Whether Devin reads `commands/` [U]; no mention.
 - Whether root-`plugin.json` plugins are validated against the Agent Plugins schema beyond a warning on unknown `$schema` version.

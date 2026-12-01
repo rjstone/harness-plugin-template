@@ -1,9 +1,10 @@
 # Google Antigravity
 
-Full docs (checked 2026-12-01; fetched through a scraping proxy because the session could not resolve antigravity.google directly):
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01; fetched through a scraping proxy because the session could not resolve antigravity.google directly):
 - https://antigravity.google/docs/plugins - what a plugin bundles, install paths, CLI install commands
 - https://antigravity.google/docs/build-plugins - directory structure, manifest fields, component formats, validation, warnings in multi-tool repos
 - https://antigravity.google/docs/mcp - `mcp_config.json` structure
+- https://antigravity.google/docs/subagents - subagent frontmatter (`model` tiers)
 - https://antigravity.google/schemas/v1/plugin.json - hosted JSON schema (fetched)
 
 ## Manifest
@@ -45,7 +46,7 @@ Marketplace submission needs: `name`, `displayName`, `description`, `version`, `
 | Assets | `assets/` (example `assets/logo.svg`) | `logo` | n/a |
 | Scripts | `scripts/` (keeps 0755 in marketplace bundles) | none | n/a |
 
-Agent frontmatter: `name`, `description` required; optional `mainAgent`, `subagent`, `model` (`inherit`, `flash_lite`, `flash`, `pro`), `tools`, `commandExecutionPolicy` (`off`, `auto`, `eager`, `sandbox`), `skills`, `inheritMcp`, `inheritCustomizations`. Rule frontmatter: `trigger` = `always_on` | `model_decision` (needs `description`) | `glob` (needs `globs` as a comma-separated string, not a YAML array) | `manual`.
+Agent frontmatter: `name`, `description` required; optional `mainAgent`, `subagent`, `model` (`inherit`, `flash_lite`, `flash`, `pro`; the subagents page lists only `inherit`, `flash`, `pro`), `tools`, `commandExecutionPolicy` (`off`, `auto`, `eager`, `sandbox`), `skills`, `inheritMcp`, `inheritCustomizations`. Rule frontmatter: `trigger` = `always_on` | `model_decision` (needs `description`) | `glob` (needs `globs` as a comma-separated string, not a YAML array) | `manual`.
 
 ## Other files
 - MCP file: `<plugin-root>/mcp_config.json`, root object `{"mcpServers": {...}}`. Each server has exactly one transport: `command` (+ `args`, `env`, `cwd`) for stdio, or `serverUrl` for remote Streamable HTTP (`url` is accepted as an alias). Other props: `headers`, `oauth`, `authProviderType`, `variables` (inside the server entry, not at root), `disabled`, `enabledTools`, `disabledTools`, `tools`, `timeoutSeconds`. No `type` field is documented. Global file `~/.gemini/config/mcp_config.json`; workspace `.agents/mcp_config.json`.
@@ -60,10 +61,10 @@ Agent frontmatter: `name`, `description` required; optional `mainAgent`, `subage
 - `logo`: relative path to a bundled file (`.png`, `.svg`, `.jpg`, `.jpeg`, `.webp`) with no scheme and no leading `/`; or an https URL on google.com, gstatic.com, googleusercontent.com. Anything else is ignored. Docs: 1:1 square, >= 128x128 px, about 10% transparent padding, legible on light and dark. A missing logo is a Note (generic icon).
 - Skill names: lowercase kebab, 1-64 chars, equal to folder; description 1-1024.
 - Invalid loads: wrong-typed known manifest key stops the plugin.
-- Agents: only `name` and `description` are required; the model names above are Antigravity's, not Claude's.
+- Agents: only `name` and `description` are required; `model` takes only Antigravity tiers (`inherit`, `flash_lite`, `flash`, `pro`), never Claude names such as `sonnet`. Omit `model` to get `inherit`.
 
 ## Open questions
 - Docs page and hosted schema disagree on the `name` pattern (kebab-case vs letters/digits/`_`/`-`).
-- Whether Claude model names in agent `model:` (for example `sonnet`) are accepted is not stated; the documented values are `inherit`, `flash_lite`, `flash`, `pro` [U for anything else].
-- `url` vs `serverUrl` for remote MCP: both documented; no `type` key shown. Behaviour of an unknown `type` key is not documented [U].
-- Exact `hooks.json` compatibility with the Agent Plugins 1.1 draft root `hooks.json` is not documented [U].
+- What an agent `model:` value outside `inherit`/`flash_lite`/`flash`/`pro` (for example `sonnet`) does is not documented: no error or fallback is stated [U]. Checked build-plugins and subagents pages; the subagents page omits `flash_lite`.
+- `url` vs `serverUrl` for remote MCP: both documented; no `type` key shown. Behaviour of an unknown `type` key is not documented [U] (mcp page checked).
+- Exact `hooks.json` compatibility with the Agent Plugins 1.1 draft root `hooks.json` is not documented [U] (hooks page not fetched).

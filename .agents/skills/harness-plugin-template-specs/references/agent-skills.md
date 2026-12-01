@@ -1,10 +1,12 @@
 # Agent Skills spec and `npx skills`
 
-Full docs (checked 2026-12-01):
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01):
 - https://agentskills.io/specification - SKILL.md format (fetched).
 - https://raw.githubusercontent.com/vercel-labs/skills/main/docs/creating-skills.md - `npx skills` discovery, `metadata.internal`, `skills.sh.json` (fetched).
 - https://raw.githubusercontent.com/vercel-labs/skills/main/docs/agents.md - per-agent install paths (fetched).
 - https://skills.sh/schemas/skills.sh.schema.json - JSON Schema of `skills.sh.json` (fetched).
+- https://skills.sh/docs - skills.sh docs: telemetry-based ranking, badge, packs; no mention of `skills.sh.json` (fetched).
+- https://agent-plugins.org/specification - section 7.1: plugin skill discovery (fetched).
 - https://github.com/vercel-labs/skills (README, fetched): `npx skills add <owner>/<repo>`, `--skill`, `-a <agent>`, `-g`, `--rename`, `--full-depth`, `skills-lock.json`; telemetry off with `DISABLE_TELEMETRY=1` or `DO_NOT_TRACK=1`.
 
 ## Manifest (SKILL.md frontmatter)
@@ -63,5 +65,9 @@ See the `name`/`description` rows above. The spec has no reserved names; the val
 
 ## Open questions
 
-- skills.sh behaviour (re-reading `skills.sh.json` on install, telemetry) is not documented in anything fetched [U]. Only the schema file was read.
+Re-verified 2026-12-01:
+
+- Does skills.sh re-read `skills.sh.json` on install? Not documented [U]. https://skills.sh/docs describes only anonymous install telemetry feeding the leaderboard, the badge and packs; the CLI docs (creating-skills.md) describe `skills.sh.json` only for `paths`, read by the CLI at install time; its `groupings` are read by the site (schema), but no page says when or how the site fetches the file. The template's claim "skills.sh re-reads the file when someone installs with telemetry on" is unconfirmed.
+- Nested `SKILL.md`: the Agent Skills spec has no such rule (it only advises keeping file references one level deep). The Agent Plugins 1.0.0 spec does: plugin discovery treats each immediate child of `skills/` with a `SKILL.md` as a skill and "Clients MUST NOT recursively search deeper descendants" (https://agent-plugins.org/specification, 7.1). `npx skills` is the opposite: it walks `skills/` up to 3 levels deep. So "no nesting" is a rule for Agent Plugins clients, not for Agent Skills or `npx skills`.
+- A description starting "Use when": required nowhere. The Agent Skills spec only says the description should say what the skill does and when to use it (its good example says "Use when working with PDF documents ..."); `npx skills` requires only a non-empty `description`. It is house style (template content check), not a spec rule.
 - The spec says `name` may contain unicode lowercase alphanumerics; `npx skills` only says "lowercase, hyphens allowed".

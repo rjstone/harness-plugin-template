@@ -1,8 +1,8 @@
 # Factory Droid
 
-Full docs (checked 2026-12-01):
-- https://docs.factory.com/harness/plugins (old URL docs.factory.ai/cli/configuration/plugins redirects here) - plugin layout, manifest, marketplaces, sources, variables. Fetched through a Firecrawl scrape: docs.factory.ai was not reachable from the session network.
-- https://docs.factory.com/harness/hooks - plugin hooks file shape (read through a Firecrawl query; answer text is partly truncated, see Open questions)
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01):
+- https://docs.factory.com/harness/plugins (old URL docs.factory.ai/cli/configuration/plugins redirects here) - plugin layout, manifest, marketplaces, sources, variables.
+- https://docs.factory.com/harness/hooks - plugin hooks file shape (full page read; "Plugin hooks" and "Manifest hooks" sections)
 
 ## Manifest
 - Native: `.factory-plugin/plugin.json`. If the plugin has a `.factory-plugin/` directory it is used unchanged and never renamed.
@@ -33,7 +33,7 @@ Keep all of these at the plugin root, not inside `.factory-plugin/`.
 
 ## Other files
 - **MCP file**: `mcp.json`, top-level `{"mcpServers": {name: {command, args, env}}}`. Droid does not resolve relative paths against the plugin dir: use `${DROID_PLUGIN_ROOT}/...`.
-- **Hooks file**: either the event map directly or wrapped in a top-level `"hooks"` key (both accepted per the hooks page). Docs example for plugins shows the unwrapped map. Commands may use exec form.
+- **Hooks file**: `hooks/hooks.json` (else root `hooks.json` when there is no `hooks/hooks.json`) may hold the event map directly or wrap it in a top-level `"hooks"` key; both are accepted (hooks page: "The hooks file can hold the event map directly or wrap it in a top-level `hooks` key"). A file named by the manifest `hooks` field must use the `"hooks"` wrapper and a `./` path. Commands may use exec form.
 - **Variables** (each under a `DROID_` and a `CLAUDE_` name): `DROID_PLUGIN_ROOT` / `CLAUDE_PLUGIN_ROOT` (installed plugin dir), `DROID_PLUGIN_DATA` / `CLAUDE_PLUGIN_DATA` (persistent, survives updates). Braced and bare forms are substituted in skill, droid and output-style bodies and in MCP `command`, `args`, `url`; in MCP `env` and `headers` values they are resolved when the server connects. Also usable in hook commands.
 - **Marketplace**: required for install. `droid plugin marketplace add <owner/repo | git URL | local path>` takes a marketplace, not a plugin; a bare plugin directory is rejected ("This doesn't appear to be a valid marketplace"). Droid reads `.factory-plugin/marketplace.json` first, then falls back to `.claude-plugin/marketplace.json`.
 
@@ -45,17 +45,16 @@ Keep all of these at the plugin root, not inside `.factory-plugin/`.
 | `plugins[].source` | yes | Relative path string (must be inside the marketplace; absolute or escaping paths rejected) or object: `url`, `git-subdir`, `npm`, or `github` (`{source:"github", repo, ref?, sha?}`) |
 | `plugins[].description`, `category`, `homepage`, `tags` | no | Browsing metadata |
 
-The docs do not state whether `"./"` (repo root) is valid as a relative source; only `./plugin-one` style subfolders are shown [U].
+The docs do not state whether `"./"` (repo root) is valid as a relative source; only `./plugin-one` style subfolders are shown, and only "paths that escape the marketplace directory are rejected" [U]. A `{"source":"github","repo":"owner/repo"}` source works, and "an unpinned entry naming the marketplace's own repository reads the marketplace checkout instead" (plugins page), which is a documented way to point a one-plugin repo at itself.
 - Install: `droid plugin marketplace add <owner>/<repo>` then `droid plugin install <plugin>@<marketplace> --scope user|project`. Marketplace pin: `owner/repo#ref` or `@<40-char sha>`.
 
 ## Rules and limits
-- No documented name pattern or length limit for plugin or skill names [U]. Marketplace-derived names append the pin (`plugins@v1.2.0`).
+- No documented name pattern or length limit for plugin or skill names [U] (re-checked 2026-12-01). Marketplace-derived names append the pin (`plugins@v1.2.0`).
 - Plugin IDs: `pluginName@marketplaceName`; scoped npm names allowed (split on first `@` after the first char).
 - No documented icon or logo field in plugin.json or the marketplace entry.
 - npm sources are installed with `--ignore-scripts`; package must ship ready files.
 - Keep secrets out of `mcp.json`; use env var references.
 
 ## Open questions
-- Whether a root-level `source: "./"` marketplace entry (one-plugin repo like the template) works is not stated [U].
-- Whether Droid reads the template's root Agent Plugins `plugin.json` is not documented; the docs only name `.factory-plugin/` and `.claude-plugin/` [U].
-- The hooks-format answer came from a summarising query, not the full page text, so "both wrapped and unwrapped accepted" is [U] beyond the example shown.
+- Whether a root-level `source: "./"` marketplace entry (one-plugin repo like the template) works is not stated [U]; the plugins page's "github source naming the marketplace's own repository" is the documented alternative. Re-checked 2026-12-01.
+- Whether Droid reads the template's root Agent Plugins `plugin.json` is not documented; the docs only name `.factory-plugin/` and `.claude-plugin/` [U]. Re-checked 2026-12-01.

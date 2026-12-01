@@ -1,7 +1,8 @@
 # Agent Plugins open standard (1.0.0, 1.1.0 draft)
 
-Full docs (checked 2026-12-01; fetched via a scraping proxy because direct fetch was blocked):
+Full docs (checked 2026-12-01, [U] items re-verified with Crawl4AI 2026-12-01; fetched via a scraping proxy because direct fetch was blocked):
 - https://agent-plugins.org/specification - normative spec 1.0.0 (published)
+- https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/main/spec/1.1.0.md - 1.1.0 working draft, read in full 2026-12-01 (sections 4.3.1 icon, 7.3.1 hooks)
 - https://github.com/agentplugins/agent-plugins-spec - spec repo; `spec/1.0.0.md`, `spec/1.1.0.md` (working draft), `schemas/1.0.0/`, `schemas/1.1.0/`
 - https://agent-plugins.org/schemas - JSON schemas (`plugin.schema.json`, `mcp.schema.json`)
 
@@ -28,8 +29,8 @@ Full docs (checked 2026-12-01; fetched via a scraping proxy because direct fetch
 | Skills | `skills/<name>/SKILL.md` (immediate children only, no deeper search) | none (fixed) | n/a |
 | MCP servers | `mcp.json` at root | none (fixed, no inline) | n/a |
 | Client files | top-level dir named for the namespace, e.g. `com.github.copilot/` | none | n/a |
-| Hooks (1.1.0 draft) | `hooks.json` at root | none | n/a [draft] |
-| Icon (1.1.0 draft) | `assets/icon.png` (lowercase `icon` + one extension; PNG must be supported, SVG/WebP optional) | none | n/a [draft] |
+| Hooks (1.1.0 draft) | `hooks.json` at root (7.3.1; must not be inline in `plugin.json`) | none | n/a [draft] |
+| Icon (1.1.0 draft) | `assets/icon.png` (4.3.1: regular file directly in `assets/`, lowercase `icon` + one extension; plugin SHOULD include the PNG; clients that show icons MUST support PNG, MAY support SVG/WebP) | none | n/a [draft] |
 
 Missing locations are not errors. 1.0.0 defines no agents, commands, rules or hooks; those are client-specific.
 
@@ -46,14 +47,15 @@ Missing locations are not errors. 1.0.0 defines no agents, commands, rules or ho
 - Invalid mcp.json disables MCP for the plugin only; invalid server entries are skipped individually.
 - Variables: `PLUGIN_ROOT` (plugin root) and `PLUGIN_DATA` (persistent writable dir) set in stdio subprocess env; `${...}` expansion only in the fields above (not in `command`, `url`, `headers`, env keys).
 - Plugin-relative path fields must start with `./` and stay inside the root (symlinks resolving outside are rejected).
-- 1.1.0 draft `hooks.json`: top-level `$schema` and `hooks` [per a summary of the draft; shape not verified in full].
+- 1.1.0 draft `hooks.json` (7.3.1): JSON object with exactly `$schema` (const `https://agent-plugins.org/schemas/1.1.0/hooks.schema.json`) and `hooks` (object; member = event name, value = NONEMPTY array of handlers; empty `hooks` object is valid). Handler (closed): `command` (required, one executable token: bare name or `./`-relative path; no placeholder expansion), `args` (string[], expands `${PLUGIN_ROOT}`/`${PLUGIN_DATA}`), `extensions` (object). Portable events seen: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`. Machine schema: `schemas/1.1.0/hooks.schema.json` (text wins over schema).
 
 ## Rules and limits
 - Name rule above is the only hard limit; a name violation rejects the plugin.
 - Skills must follow the Agent Skills spec (agentskills.io); a bad skill is skipped, not fatal.
-- Icon (draft 1.1.0): no required dimensions in the draft text seen.
+- Icon (draft 1.1.0): no size, dimension or byte-limit rules in 4.3.1. Not icon candidates: `assets/icons/icon.png`, `assets/icon.png.backup`, `assets/Icon.png`, `assets/icon.PNG`. All candidates should be equivalent; a client may pick any. Only PNG has guaranteed support. Size limits come from clients (Codex: see codex.md).
+- Skills (1.0.0 and 1.1.0): each immediate child directory of `skills/` holding a regular file named exactly `SKILL.md` is one skill; clients MUST NOT search deeper, so "no nested SKILL.md under `skills/<name>/`" is a real rule of the spec.
 - Clients must not fetch the `$schema`; they match it against recognised ids. Unsupported version = plugin rejected.
 
 ## Open questions
-- 1.1.0 is a working draft; hooks.json field details and icon size guidance not fully read [U].
+- 1.1.0 is still a working draft (read 2026-12-01); hooks and icon text may change.
 - `description` has no limit here; limits come from individual clients (Copilot legacy 1024, Codex listing fields).

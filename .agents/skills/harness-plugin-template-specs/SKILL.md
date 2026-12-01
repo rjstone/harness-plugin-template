@@ -36,7 +36,7 @@ Claims marked **[U]** were not confirmed in a primary source; **[T]** needs a re
 | OpenAI Codex | [codex.md](references/codex.md) | [build plugins](https://developers.openai.com/plugins/build/plugins) | `plugin.json` `extensions["com.openai"]` |
 | GitHub Copilot CLI | [copilot-cli.md](references/copilot-cli.md) | [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference) | `plugin.json`, `com.github.copilot/` |
 | VS Code agent plugins | [vscode.md](references/vscode.md) | [agent plugin reference](https://code.visualstudio.com/docs/agents/reference/agent-plugin-reference) | `plugin.json`, `com.github.copilot/` |
-| Cursor | [cursor.md](references/cursor.md) | [plugins reference](https://cursor.com/docs/reference/plugins) | `.cursor-plugin/plugin.json` (its `hooks` field points at `hooks/hooks-cursor.json`, `mcpServers` at `.mcp.json`) |
+| Cursor | [cursor.md](references/cursor.md) | [plugins reference](https://cursor.com/docs/reference/plugins) (redirects to docs.grok.com), [plugin-template](https://github.com/cursor/plugin-template) | `.cursor-plugin/plugin.json` (its `hooks` field points at `hooks/hooks-cursor.json`, `mcpServers` at `.mcp.json`) |
 | Google Antigravity | [antigravity.md](references/antigravity.md) | [plugins](https://antigravity.google/docs/plugins) | `.antigravity-plugin/plugin.json`, `mcp_config.json` |
 | Gemini CLI | [gemini-cli.md](references/gemini-cli.md) | [extensions reference](https://geminicli.com/docs/extensions/reference) | `gemini-extension.json`, `GEMINI.md`, `commands/*.toml` |
 | Qwen Code | [qwen-code.md](references/qwen-code.md) | [extensions](https://qwenlm.github.io/qwen-code-docs/en/users/extension/introduction) | `plugin.json` (Agent Plugins form) |
@@ -47,7 +47,7 @@ Claims marked **[U]** were not confirmed in a primary source; **[T]** needs a re
 | Devin | [devin.md](references/devin.md) | [plugins overview](https://docs.devin.ai/cli/extensibility/plugins/overview) | `.claude-plugin/plugin.json`, `AGENTS.md`, `rules/` |
 | Hermes Agent | [hermes.md](references/hermes.md) | [plugins](https://hermes-agent.nousresearch.com/docs/user-guide/features/plugins) | `plugin.json`, `mcp.json` |
 | Kimi Code | [kimi-code.md](references/kimi-code.md) | [plugins](https://www.kimi.com/code/docs/en/kimi-code-cli/customization/plugins) | `.kimi-plugin/plugin.json` |
-| Muse | [muse.md](references/muse.md) | none found; only obra/superpowers' `.muse-plugin/` | `.muse-plugin/*` |
+| Muse | [muse.md](references/muse.md) | [plugins](https://meta-models.github.io/muse-code-sdk/next/guides/plugins/), [manifest](https://meta-models.github.io/muse-code-sdk/next/guides/plugins/reference/manifest/) | `.muse-plugin/*` |
 | opencode | [opencode.md](references/opencode.md) | [build plugins](https://opencode.ai/docs/build/plugins/), [skills](https://opencode.ai/docs/skills/) | `package.json`, `skills/index.json` |
 | Pi | [pi.md](references/pi.md) | [packages.md](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/packages.md) | `package.json` `pi` key |
 | Cline | [cline.md](references/cline.md) | [plugins](https://docs.cline.bot/customization/plugins) | `package.json` `cline` key (not generated) |
@@ -58,8 +58,10 @@ Claims marked **[U]** were not confirmed in a primary source; **[T]** needs a re
 Several of these hosts are not reachable from a sandboxed session (cursor.com, kiro.dev,
 docs.devin.ai, www.kimi.com, developers.openai.com, docs.github.com and others were blocked on
 2026-12-01). A scraping tool that fetches from outside the sandbox (Firecrawl) reached all of
-them. Note in the reference file when a page was read through a summarising tool rather than
-verbatim.
+them, and so did Crawl4AI (`scrape`, `search`; its free plan allows about 10 requests a minute).
+Where docs are silent, the harness's own source on GitHub or its official example plugins are
+the next best source; say so in the reference file. Note when a page was read through a
+summarising tool rather than verbatim.
 
 ## Common mistakes
 

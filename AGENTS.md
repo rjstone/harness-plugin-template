@@ -44,14 +44,15 @@ listing it there.
 4. Add optional parts (agents, hooks, MCP, code) from "Layout" below.
 5. `node scripts/build.ts`, then commit everything it wrote. CI fails if a generated file is
    stale (`--check`).
-6. Update `README.md` (install table, owner/repo, and the badge row's owner/repo).
+6. Set `ci.repo` to your copy of the marketplace and rebuild (the default is rjstone's). Update
+   `README.md` (install table, owner/repo, and the badge row's owner/repo).
 7. Put the repo's own checks in `scripts/ci.sh` (see "Checks"). It starts with the template's
    three; add yours below them.
 8. If the plugin is listed in `rjstone/plugin-marketplace`, set the variable
    `MARKETPLACE_APP_CLIENT_ID` and the secret `MARKETPLACE_APP_PRIVATE_KEY` in the repo's Actions
-   settings. If it isn't, leave them unset (a release then skips the marketplace) and delete
-   `.github/workflows/notify-marketplace.yml` (the drift list marks that file optional, so a
-   deleted copy stays deleted).
+   settings. If it isn't, leave them unset (a release then skips the marketplace), set
+   `ci.notifyMarketplace` to false and delete `.github/workflows/notify-marketplace.yml` (the
+   generator never deletes it, and the drift list marks it optional).
 
 ## Rules
 
@@ -130,7 +131,7 @@ the plugin uses it; **doc** = described here only, not in the template.
 │                                       ci.sh (the repo's own checks), release.sh (makes a release's changes)
 ├── tests/                        core  build.test.ts (generator tests; node:test, throwaway
 │                                       folders, no network)
-├── .github/workflows/                  three thin callers of rjstone/plugin-ci's reusable workflows
+├── .github/workflows/                  three thin callers of rjstone/plugin-marketplace's reusable workflows (gen, from the `ci` config)
 │   ├── check.yml                 core  scripts/ci.sh, claude plugin validate, test counts; badges job
 │   ├── release.yml               core  tag, GitHub Release and marketplace notice, from a release commit,
 │   │                                   a manual run or a pushed vX.Y.Z tag
@@ -197,6 +198,7 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
 | `icon` | path inside the repo | copied to `.claude-plugin/icon.png`; Codex `logo`/`composerIcon`, Cursor and Antigravity `logo` |
 | `category` | e.g. `Developer Tools` | Codex |
 | `harnesses` | one boolean per output group (below) | which files exist |
+| `ci` | **required** `{repo, ref, templateRepo?, notifyMarketplace?}`; `repo`/`templateRepo` are `owner/repo`, `ref` matches `[\w./-]+` | `.github/workflows/check.yml`, `release.yml` and (when `notifyMarketplace`) `notify-marketplace.yml`: the `uses:` lines and `template-repo:` |
 | `agentPlugins`, `codex`, `claude`, `claudeMarketplace`, `cursor`, `antigravity`, `gemini`, `kimi`, `muse`, `packageJson` | optional objects | deep-merged into that one file (`codex` into `extensions["com.openai"]`); arrays are replaced, not merged |
 | `changelog` | optional `{commitPreprocessors: [{pattern, replace}]}` | `cliff.toml` `commit_preprocessors`, e.g. to give a squash merge that kept GitHub's "Merge pull request" title its conventional title |
 
@@ -334,11 +336,11 @@ never from a hard-coded path.
 ## Checks
 
 CI is `check.yml`, a thin caller of the reusable `check` workflow in
-[rjstone/plugin-ci](https://github.com/rjstone/plugin-ci). On every push and pull request it runs
+[rjstone/plugin-marketplace](https://github.com/rjstone/plugin-marketplace) (`.github/workflows/plugin-check.yml`; its docs are in `ci/`). On every push and pull request it runs
 `bash scripts/ci.sh`, then `claude plugin validate` in both profiles (`--profile directory` adds
 some of the plugin-directory checks, such as the README; the submission portal runs the full
 list), then the drift report
-(see "Staying in step with the template"). `plugin-ci`'s README documents the inputs and the
+(see "Staying in step with the template"). The marketplace's `ci/README.md` documents the inputs and the
 `scripts/ci.sh` contract; this file doesn't repeat them.
 
 `scripts/ci.sh` holds the repo's own checks: `npm test`, `node scripts/build.ts --check` and
@@ -362,12 +364,12 @@ in `scripts/ci.sh` yet (`TODO.md`).
 
 README badges are SVG files on the orphan branch `badges`, linked as
 `https://raw.githubusercontent.com/<owner>/<repo>/badges/<name>.svg`; no badge service is used
-(the user, 2026-11-28). `plugin-ci` renders them on pushes to the default branch, offline, and
+(the user, 2026-11-28). The marketplace's shared CI renders them on pushes to the default branch, offline, and
 force-pushes them as the branch's only commit. `check` (the job's result), `tests`, `version` and
 `license` (from `plugin.config.json`) come for free. `tests` adds up the summaries in the log of
 `scripts/ci.sh` and the validation step: node:test, unittest and `claude plugin test`. A repo
 adds a badge by appending a `name|label|message|color` line to the file named by `$CI_BADGES` in
-`scripts/ci.sh`. A fifth field names a logo that `plugin-ci` ships (`githubactions`, `nvidia`,
+`scripts/ci.sh`. A fifth field names a logo that the shared CI ships (`githubactions`, `nvidia`,
 `python`): `python|python|3.x stdlib|blue|python`. A new badge appears after the next push to
 the default branch; GitHub's image proxy can show an old one for a few minutes.
 
@@ -383,9 +385,12 @@ skills.sh page (the first `npx skills add <owner>/<repo>` with telemetry on crea
 the install count, and reads "resource not found" until skills.sh has counted installs for the
 repo. The template's own README has none: the template is not listed.
 
-The workflow callers reference `rjstone/plugin-ci/...@main`. A pin to a SHA would bring back the
+The workflow callers are generated from `ci` in `plugin.config.json` (`repo`, `ref`, optional
+`templateRepo`, `notifyMarketplace`) and reference `<ci.repo>/.github/workflows/plugin-<name>.yml@<ci.ref>`
+(`rjstone/plugin-marketplace`, `main`). `notify-marketplace.yml` is written only while
+`notifyMarketplace` is true and is never deleted by the generator. A pin to a SHA would bring back the
 same update in every plugin repo, and `main` has the same owner as the callers. Third-party
-actions are pinned to commit SHAs inside `plugin-ci`, and nothing else is in this repo's
+actions are pinned to commit SHAs inside the shared CI, and nothing else is in this repo's
 workflows. Pass event values to scripts through `env:`, never by `${{ }}` inside `run:`.
 
 ## Staying in step with the template
@@ -437,7 +442,7 @@ equals the manifest's and is above the newest tag; `CHANGELOG.md` has a section 
 `MARKETPLACE_APP_CLIENT_ID` and the secret `MARKETPLACE_APP_PRIVATE_KEY` are set in this repo's
 Actions settings, starts `rjstone/plugin-marketplace`'s update job. A pushed commit that isn't a
 release commit shows the workflow as skipped. A `vX.Y.Z` tag pushed by hand is still published,
-and refused if it differs from `version` in the manifest. `plugin-ci`'s README has the details.
+and refused if it differs from `version` in the manifest. The marketplace's `ci/README.md` has the details.
 
 Tags must be `vX.Y.Z` (the marketplace ignores other forms).
 

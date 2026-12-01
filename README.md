@@ -14,8 +14,9 @@ and Pi, and through `npx skills`.
 You write skills (and optionally agents, hooks, MCP servers and code) once. A small generator
 writes every harness's manifest from one file, `plugin.config.json`, so the name, version and
 description are kept in one place. CI fails if a generated file is out of date. CI is three
-small workflows that call the shared ones in
-[rjstone/plugin-ci](https://github.com/rjstone/plugin-ci), so a fix there reaches every plugin.
+small workflows, generated from the `ci` block of `plugin.config.json`, that call the shared ones in
+[rjstone/plugin-marketplace](https://github.com/rjstone/plugin-marketplace) (its `ci/` folder), so a
+fix there reaches every plugin.
 
 ## Using the template
 

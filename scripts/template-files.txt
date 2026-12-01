@@ -9,7 +9,7 @@ scripts/generate.ts
 scripts/types.ts
 scripts/frontmatter.ts
 scripts/release.sh
-tests/build.test.ts
+.tests/build.test.ts
 tsconfig.json
 CLAUDE.md
 AGENTS.md :: template-reference:

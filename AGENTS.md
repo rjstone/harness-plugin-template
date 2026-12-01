@@ -198,7 +198,7 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
 | `icon` | path inside the repo | copied to `.claude-plugin/icon.png`; Codex `logo`/`composerIcon`, Cursor and Antigravity `logo` |
 | `category` | e.g. `Developer Tools` | Codex |
 | `harnesses` | one boolean per output group (below) | which files exist |
-| `ci` | **required** `{repo, ref, templateRepo?, fetchDepth?, notifyMarketplace?}`; `repo`/`templateRepo` are `owner/repo`, `ref` matches `[\w./-]+` | `.github/workflows/check.yml`, `release.yml` and (when `notifyMarketplace`) `notify-marketplace.yml`: the `uses:` lines, `fetch-depth:` (`fetchDepth`, a non-negative integer; 0 = full history) and `template-repo:` |
+| `ci` | **required** `{repo, ref, templateRepo?, fetchDepth?, notifyMarketplace?, pluginTests?}`; `repo`/`templateRepo` are `owner/repo`, `ref` matches `[\w./-]+` | `.github/workflows/check.yml`, `release.yml` and (when `notifyMarketplace`) `notify-marketplace.yml`: the `uses:` lines, `fetch-depth:` (`fetchDepth`, a non-negative integer; 0 = full history), `plugin-tests: true` (`pluginTests`, a boolean; runs `claude plugin test`) and `template-repo:` |
 | `agentPlugins`, `codex`, `claude`, `claudeMarketplace`, `cursor`, `antigravity`, `gemini`, `kimi`, `muse`, `packageJson` | optional objects | deep-merged into that one file (`codex` into `extensions["com.openai"]`); arrays are replaced, not merged |
 | `changelog` | optional `{commitPreprocessors: [{pattern, replace}]}` | `cliff.toml` `commit_preprocessors`, e.g. to give a squash merge that kept GitHub's "Merge pull request" title its conventional title |
 

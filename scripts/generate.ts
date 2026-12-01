@@ -87,14 +87,20 @@ tag_pattern = "v[0-9]+\\.[0-9]+\\.[0-9]+$"
 sort_commits = "oldest"
 `;
 
-// cliff.toml (the git-cliff changelog config). Only the commit link depends on the config.
-function cliffToml(repository: string | undefined): string {
+// cliff.toml (the git-cliff changelog config). The commit link and any commit preprocessors
+// depend on the config.
+function cliffToml(repository: string | undefined, pre: { pattern: string; replace: string }[] = []): string {
   const short = '{{ commit.id | truncate(length=7, end="") }}';
   const base = repository?.replace(/(\.git|\/)+$/, '');
   const commit = base
     ? `([${short}](${base}/commit/{{ commit.id }}))\\`
     : `(${short})\\`;
-  return CLIFF_TEMPLATE.replaceAll('@@TICK@@', '`').replace('@@COMMIT@@', () => commit);
+  // JSON string escapes are valid in TOML basic strings.
+  const preprocessors = pre.length
+    ? `commit_preprocessors = [\n${pre.map((p) => `  { pattern = ${JSON.stringify(p.pattern)}, replace = ${JSON.stringify(p.replace)} },`).join('\n')}\n]\n`
+    : '';
+  return CLIFF_TEMPLATE.replaceAll('@@TICK@@', '`').replace('@@COMMIT@@', () => commit)
+    .replace('commit_parsers = [', () => `${preprocessors}commit_parsers = [`);
 }
 const COPILOT_AGENTS_DIR = 'com.github.copilot/agents';
 
@@ -322,8 +328,10 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
     if (mcp) files.set('mcp.json', json({ $schema: AP_MCP_SCHEMA, mcpServers: mcpServers(mcp, 'agentPlugins', errors) }));
   }
   if (on.claude) {
-    // No `icon` key: Claude Code finds .claude-plugin/icon.png by itself, and the claude.ai
-    // marketplace sync (Agent SDK) warns about `icon` as an unknown key and strips it.
+    // No `icon` key: the claude.ai marketplace sync (Agent SDK) warns about it as an unknown key
+    // (2026-11-28); Claude's docs say only the directory listing reads it. The copy at
+    // .claude-plugin/icon.png is kept, though no Claude doc names that location [U].
+    // (AGENTS.md, conflict 8.)
     files.set('.claude-plugin/plugin.json', json(merge(common, c.claude)));
     if (exists(c.icon)) {
       files.set('.claude-plugin/icon.png', readFileSync(join(root, c.icon)));
@@ -340,7 +348,9 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
   }
   if (on.cursor) {
     files.set('.cursor-plugin/plugin.json', json(merge(clean({
-      ...common, displayName: c.displayName, logo: icon,
+      // Only documented fields: no `displayName`, `author` without `url`, and `logo` written
+      // as the docs show it (relative, no `./`).
+      ...common, author: clean({ name: c.author.name, email: c.author.email }), logo: c.icon,
       // Cursor expands ${CLAUDE_PLUGIN_ROOT} but not ${PLUGIN_ROOT} (conflict 2).
       mcpServers: mcp ? './.mcp.json' : undefined,
       hooks: exists('hooks/hooks-cursor.json') ? './hooks/hooks-cursor.json' : undefined,
@@ -374,7 +384,7 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
       homepage: c.homepage, license: c.license, keywords: c.keywords, skills: './skills/',
       interface: clean({
         displayName: c.displayName, shortDescription: c.shortDescription, longDescription: c.description,
-        developerName: c.author.name, capabilities: [], websiteURL: c.homepage,
+        developerName: c.author.name, websiteURL: c.homepage,
       }),
     }), c.kimi)));
   }
@@ -405,7 +415,8 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
     author: c.author.name, homepage: c.homepage,
     repository: c.repository ? { type: 'git', url: `git+${c.repository}.git` } : undefined,
     type: 'module',
-    main: on.opencode ? opencodeEntry : undefined,
+    // opencode reads an `exports` map ("." is the server part); it documents no `main`.
+    exports: on.opencode ? { '.': `./${opencodeEntry}` } : undefined,
     keywords: on.pi ? [...new Set([...c.keywords, 'pi-package'])] : c.keywords,
     pi: on.pi ? clean({ extensions: piExtensions.length ? piExtensions : undefined, skills: ['./skills'] }) : undefined,
     engines: { node: '>=22.18' },
@@ -418,7 +429,7 @@ export function plan(root: string, configPath = join(root, 'plugin.config.json')
   }), c.packageJson)));
 
   // cliff.toml: always written; the commit link comes from `repository`.
-  files.set('cliff.toml', cliffToml(c.repository));
+  files.set('cliff.toml', cliffToml(c.repository, c.changelog?.commitPreprocessors));
 
   return { files, errors, warnings };
 }

@@ -10,8 +10,6 @@ git).
   CI (the generator only checks the config today).
 - [ ] Add `agy plugin validate --strict .` (Antigravity) and `hermes plugins validate` to
   `scripts/ci.sh` once they install on a CI runner.
-- [ ] Antigravity's key for an HTTP MCP server (`serverUrl` is a guess) and Gemini's
-  (`httpUrl`): confirm before shipping an HTTP server.
 - [ ] **Sync pull requests from the template.** Today drift is only a CI warning, and someone
   runs the drift script with `--apply` in each plugin repo by hand (`AGENTS.md`, "Staying in step
   with the template"). Wanted eventually
@@ -31,9 +29,8 @@ from the template, one real install per harness.
 
 - [ ] **Cursor**: which wins when both a root `plugin.json` and `.cursor-plugin/plugin.json`
   exist (conflict 9)? superpowers ships only `.cursor-plugin/`, so this is not shown there.
-- [ ] **Gemini CLI**: superpowers ships a Claude-schema `hooks/hooks.json` next to
-  `gemini-extension.json`, so Gemini tolerates the file. Does Gemini run it, and with what
-  variables (conflict 3)?
+- [ ] **Gemini CLI**: Gemini reads `hooks/hooks.json` in its own schema (`BeforeTool`, ...).
+  Is a Claude-schema file there ignored, or does it error (conflict 3)?
 - [ ] **Codex**: root Agent Plugins `plugin.json` with `extensions.com.openai` vs
   `.codex-plugin/plugin.json` (superpowers' choice). Install both forms (conflict 13), and
   confirm `hooks: {}` stops Codex loading `hooks/hooks.json` (conflict 12).
@@ -45,10 +42,11 @@ from the template, one real install per harness.
 - [ ] **Antigravity**: agents with Claude model names (`model: sonnet`) (conflict 6), and whether
   `agy plugin validate --strict` installs and runs on a CI runner.
 - [ ] **Kiro**: does `${PLUGIN_ROOT}` expand in `mcp.json`?
-- [ ] **Hermes**: is `.hermes-plugin/` a documented location, or only superpowers' convention?
-  Does `hermes plugins install <owner>/<repo>` pick it up ahead of the Agent Plugins form?
-- [ ] **opencode**: `opencode plugin add github:<owner>/<repo>` with root `package.json` `main`
-  and the `index.js` directory form, on the pinned v2 version (superpowers' pattern).
+- [ ] **Hermes**: the docs put a native `plugin.yaml` at the plugin root (no `.hermes-plugin/`).
+  Which form does `hermes plugins install <owner>/<repo>` load when a root `plugin.yaml` and the
+  Agent Plugins `plugin.json` both exist?
+- [ ] **opencode**: `opencode plugin add github:<owner>/<repo>` with root `package.json`
+  `exports["."]` and the `index.js` directory form, on the pinned v2 version (superpowers' pattern).
 
 Settled by superpowers (no test needed):
 
@@ -59,13 +57,13 @@ Settled by superpowers (no test needed):
 
 ## Research
 
-- [ ] **Kimi Code** (`.kimi-plugin/plugin.json`): read its docs for the full field list and
-  install command; superpowers uses `skills`, `sessionStart`, `skillInstructions`, `interface`.
 - [ ] **Muse** (`.muse-plugin/plugin.json`, `marketplace.json`): find its docs; superpowers uses
   `schemaVersion: 1` and `capabilities` (skills listed by path, hooks as `{id, event, command[],
   timeoutMs}`).
 - [ ] **Agent Plugins 1.1** (draft): read the rest of the spec (root `hooks.json`,
   `displayName`, icon) and re-check conflict 4 once it is final.
-- [ ] **Cursor**: read `cursor/plugin-template` for anything the reference page left out.
+- [ ] **Cursor**: read `cursor/plugin-template` for anything the reference page left out. The
+  reference page scraped on 2026-12-01 came back branded "Grok Build" (docs.grok.com) with the
+  same paths: check whether that rebrand changes anything.
 - [ ] Re-check every harness's docs before the first release of the template: several formats
   changed in 2026.

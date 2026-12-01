@@ -48,6 +48,9 @@ export interface Config {
   kimi?: Record<string, unknown>;
   muse?: Record<string, unknown>;
   packageJson?: Record<string, unknown>;
+  // cliff.toml extras: rewrite a commit message before parsing (for example, give a
+  // squash merge that kept GitHub's "Merge pull request" title its conventional title).
+  changelog?: { commitPreprocessors?: { pattern: string; replace: string }[] };
 }
 
 // mcp/servers.json: one neutral list; {root} and {data} become each harness's variables.
@@ -148,6 +151,13 @@ export function validateConfig(raw: unknown): string[] {
   }
   if (typeof c.icon === 'string' && (c.icon.startsWith('/') || c.icon.includes('..'))) {
     errors.push('icon must be a path inside the repo');
+  }
+  if (c.changelog !== undefined) {
+    const pre = isObject(c.changelog) ? c.changelog.commitPreprocessors : 'bad';
+    if (pre !== undefined && (!Array.isArray(pre) || pre.some((p) => !isObject(p)
+      || typeof p.pattern !== 'string' || typeof p.replace !== 'string'))) {
+      errors.push('changelog.commitPreprocessors must be a list of {pattern, replace} strings');
+    }
   }
   if (!isObject(c.harnesses)) {
     errors.push('harnesses must be an object');

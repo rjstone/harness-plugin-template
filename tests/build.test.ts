@@ -57,9 +57,24 @@ test('writes every enabled manifest, then --check is clean', () => {
   assert.equal(read(root, '.claude-plugin/marketplace.json').plugins[0].source, './');
   assert.deepEqual(read(root, 'skills/index.json'), { skills: [{ name: 'hello', version: '0.1.0', files: ['SKILL.md'] }] });
   const pkg = read(root, 'package.json');
-  assert.equal(pkg.main, '.opencode/plugins/demo-plugin.js');
+  // opencode documents an `exports` map, not `main`.
+  assert.deepEqual(pkg.exports, { '.': './.opencode/plugins/demo-plugin.js' });
+  assert.equal('main' in pkg, false);
   assert.ok(pkg.keywords.includes('pi-package'));
   assert.deepEqual(pkg.pi, { skills: ['./skills'] });
+});
+
+test('Cursor and Kimi manifests carry only documented fields', () => {
+  const root = fixture(config({ author: { name: 'someone', email: 'a@b.c', url: 'https://b.c' } }));
+  put(root, '.opencode/plugins/demo-plugin.js', 'export default {};');
+  write(root, plan(root));
+  const cursor = read(root, '.cursor-plugin/plugin.json');
+  assert.equal('displayName' in cursor, false);
+  assert.equal(cursor.logo, 'assets/icon.png');
+  assert.deepEqual(cursor.author, { name: 'someone', email: 'a@b.c' });
+  const kimi = read(root, '.kimi-plugin/plugin.json');
+  assert.equal('capabilities' in kimi.interface, false);
+  assert.equal(kimi.skills, './skills/');
 });
 
 test('copies the icon into .claude-plugin/ and leaves the icon key out of the Claude manifest', () => {
@@ -315,4 +330,18 @@ test('a hand-edited cliff.toml is stale', () => {
   write(root, plan(root));
   writeFileSync(join(root, 'cliff.toml'), readFileSync(join(root, 'cliff.toml'), 'utf8') + '# edit\n');
   assert.ok(diff(root, plan(root)).stale.includes('cliff.toml'));
+});
+
+test('changelog.commitPreprocessors go into cliff.toml before the commit parsers', () => {
+  const pre = [{ pattern: '^Merge pull request #10 from x/y', replace: 'feat(skills): add y (#10)' }];
+  const root = fixture(config({ changelog: { commitPreprocessors: pre } }));
+  put(root, '.opencode/plugins/demo-plugin.js', 'export default {};');
+  const p = plan(root);
+  assert.deepEqual(p.errors, []);
+  write(root, p);
+  const toml = readFileSync(join(root, 'cliff.toml'), 'utf8');
+  const line = '  { pattern = "^Merge pull request #10 from x/y", replace = "feat(skills): add y (#10)" },';
+  assert.ok(toml.includes(`commit_preprocessors = [\n${line}\n]\ncommit_parsers = [`), toml);
+  const bad = plan(fixture(config({ changelog: { commitPreprocessors: [{ pattern: 1 }] } })));
+  assert.ok(bad.errors.some((e) => /changelog\.commitPreprocessors/.test(e)), bad.errors.join('\n'));
 });

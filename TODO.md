@@ -13,7 +13,7 @@ git).
 - [ ] **Sync pull requests from the template.** Today drift is only a CI warning, and someone
   runs the drift script with `--apply` in each plugin repo by hand (`AGENTS.md`, "Staying in step
   with the template"). Wanted eventually
-  (the maintainer, 2026-11-28; not urgent): a reusable workflow in `rjstone/plugin-ci`, in the
+  (the maintainer, 2026-11-28; not urgent): a reusable workflow in `rjstone/plugin-marketplace`, in the
   style of `github-ninja-plugin`'s `upstream-sync.yml`, that runs `--apply` on a schedule or when
   the template changes and opens or updates one PR per plugin repo. It needs `contents: write` and
   `pull-requests: write`, and either the repo setting "Allow GitHub Actions to create and approve

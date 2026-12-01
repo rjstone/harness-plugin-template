@@ -295,7 +295,6 @@ jobs:
     permissions:
       contents: write   # for the nested badges job; the nested check job lowers it to read
     uses: @@USES@@
-    with:
 @@TEMPLATE@@`;
 
 const RELEASE_CALLER = String.raw`# Releases vX.Y.Z: tags it and publishes a GitHub Release with git-cliff notes, then tells the
@@ -336,7 +335,7 @@ jobs:
       private-key: @@EXPR@@{{ secrets.MARKETPLACE_APP_PRIVATE_KEY }}
 `;
 
-const NOTIFY_CALLER = String.raw`# Reports a release tag to rjstone/plugin-marketplace again, by hand (release.yml already does it
+const NOTIFY_CALLER = String.raw`# Reports a release tag to the marketplace again, by hand (release.yml already does it
 # once for every release).
 # Generated from plugin.config.json by scripts/build.ts; don't edit by hand. The steps live in the
 # CI repo named by @@TICK@@ci.repo@@TICK@@ (reusable workflow, called at @@TICK@@ci.ref@@TICK@@).
@@ -374,7 +373,7 @@ function ciCallers(ci: CiConfig): Map<string, string> {
     .replace('@@USES@@', () => uses(n)).replace('@@TEMPLATE@@', () => template);
   const out = new Map<string, string>();
   out.set(CALLER_PATHS.check, fill(CHECK_CALLER, 'check',
-    ci.templateRepo ? `      template-repo: ${ci.templateRepo}   # drift report; see AGENTS.md\n` : ''));
+    ci.templateRepo ? `    with:\n      template-repo: ${ci.templateRepo}   # drift report; see AGENTS.md\n` : ''));
   out.set(CALLER_PATHS.release, fill(RELEASE_CALLER, 'release'));
   if (ci.notifyMarketplace) out.set(CALLER_PATHS.notify, fill(NOTIFY_CALLER, 'notify-marketplace'));
   return out;

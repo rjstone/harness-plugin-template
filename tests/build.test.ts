@@ -379,7 +379,17 @@ test('template-repo follows ci.templateRepo, and is absent when unset', () => {
   assert.match(readFileSync(join(root, '.github/workflows/check.yml'), 'utf8'), /^ +template-repo: alice\/tpl/m);
   const root2 = fixture(config({ ci: ci({}) }));
   write(root2, plan(root2));
-  assert.ok(!readFileSync(join(root2, '.github/workflows/check.yml'), 'utf8').includes('template-repo'));
+  const t2 = readFileSync(join(root2, '.github/workflows/check.yml'), 'utf8');
+  assert.ok(!t2.includes('template-repo'));
+  assert.ok(!/^\s*with:\s*$/m.test(t2), 'no bare `with:` (it would be YAML null)');
+  assert.ok(t2.endsWith('@main\n'));
+});
+
+test('the notify caller does not hard-code the marketplace repo in its comments', () => {
+  const root = fixture(config({ ci: ci({ notifyMarketplace: true }) }));
+  write(root, plan(root));
+  const head = readFileSync(join(root, '.github/workflows/notify-marketplace.yml'), 'utf8').split('\n')[0];
+  assert.ok(!head.includes('rjstone/plugin-marketplace'));
 });
 
 test('the notify caller is written only when asked, and an existing one survives', () => {

@@ -1,4 +1,4 @@
-# Reports a release tag to rjstone/plugin-marketplace again, by hand (release.yml already does it
+# Reports a release tag to the marketplace again, by hand (release.yml already does it
 # once for every release).
 # Generated from plugin.config.json by scripts/build.ts; don't edit by hand. The steps live in the
 # CI repo named by `ci.repo` (reusable workflow, called at `ci.ref`).

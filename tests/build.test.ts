@@ -385,6 +385,28 @@ test('template-repo follows ci.templateRepo, and is absent when unset', () => {
   assert.ok(t2.endsWith('@main\n'));
 });
 
+function checkYml(c: Record<string, unknown>) {
+  const root = fixture(config({ ci: c }));
+  write(root, plan(root));
+  return readFileSync(join(root, '.github/workflows/check.yml'), 'utf8');
+}
+
+test('ci.fetchDepth alone gives a with: block holding only fetch-depth', () => {
+  const t = checkYml(ci({ fetchDepth: 0 }));
+  assert.match(t, /^    with:\n      fetch-depth: 0   # history for checks that compare against the base\n/m);
+  assert.ok(!t.includes('template-repo'));
+});
+
+test('ci.fetchDepth and ci.templateRepo share one with: block', () => {
+  const t = checkYml(ci({ fetchDepth: 0, templateRepo: 'alice/tpl' }));
+  assert.equal(t.match(/^\s*with:/gm)?.length, 1);
+  assert.match(t, /^    with:\n      fetch-depth: 0 .*\n      template-repo: alice\/tpl .*\n/m);
+});
+
+test('neither fetchDepth nor templateRepo gives no with:', () => {
+  assert.ok(!/with:/.test(checkYml(ci({}))));
+});
+
 test('the notify caller does not hard-code the marketplace repo in its comments', () => {
   const root = fixture(config({ ci: ci({ notifyMarketplace: true }) }));
   write(root, plan(root));
@@ -407,7 +429,8 @@ test('bad ci values are rejected', () => {
   const bad: Record<string, unknown>[] = [
     ci({ repo: 'nope' }), ci({ repo: 'a/b/c' }), ci({ repo: 'a b/c' }), ci({ repo: '' }),
     ci({ ref: '' }), ci({ ref: 'a b' }), ci({ ref: 'x;y' }), ci({ templateRepo: 'nope' }),
-    ci({ notifyMarketplace: 'yes' }), 'str' as unknown as Record<string, unknown>,
+    ci({ notifyMarketplace: 'yes' }),
+    ci({ fetchDepth: -1 }), ci({ fetchDepth: 1.5 }), ci({ fetchDepth: '0' }), 'str' as unknown as Record<string, unknown>,
   ];
   for (const b of bad) {
     const p = plan(fixture(config({ ci: b })));

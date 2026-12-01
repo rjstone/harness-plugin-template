@@ -29,8 +29,6 @@ from the template, one real install per harness.
 
 - [ ] **Cursor**: which wins when both a root `plugin.json` and `.cursor-plugin/plugin.json`
   exist (conflict 9)? superpowers ships only `.cursor-plugin/`, so this is not shown there.
-- [ ] **Gemini CLI**: Gemini reads `hooks/hooks.json` in its own schema (`BeforeTool`, ...).
-  Is a Claude-schema file there ignored, or does it error (conflict 3)?
 - [ ] **Codex**: root Agent Plugins `plugin.json` with `extensions.com.openai` vs
   `.codex-plugin/plugin.json` (superpowers' choice). Install both forms (conflict 13), and
   confirm `hooks: {}` stops Codex loading `hooks/hooks.json` (conflict 12).
@@ -57,9 +55,6 @@ Settled by superpowers (no test needed):
 
 ## Research
 
-- [ ] **Muse** (`.muse-plugin/plugin.json`, `marketplace.json`): find its docs; superpowers uses
-  `schemaVersion: 1` and `capabilities` (skills listed by path, hooks as `{id, event, command[],
-  timeoutMs}`).
 - [ ] **Agent Plugins 1.1** (draft): read the rest of the spec (root `hooks.json`,
   `displayName`, icon) and re-check conflict 4 once it is final.
 - [ ] **Cursor**: read `cursor/plugin-template` for anything the reference page left out. The

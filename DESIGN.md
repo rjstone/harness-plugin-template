@@ -35,7 +35,7 @@ generator; **opt** = add it when the plugin uses it; **[U]** = not confirmed in 
 | `gemini-extension.json` | Gemini CLI |
 | `com.github.copilot/agents/*.agent.md` | Copilot CLI and VS Code |
 | `.kimi-plugin/plugin.json` | Kimi Code |
-| `.muse-plugin/plugin.json`, `.muse-plugin/marketplace.json` | Muse (off by default) |
+| `.muse-plugin/plugin.json` | Muse (off by default) |
 | `skills/index.json` | opencode HTTP skill catalog |
 | `package.json` | always: dev scripts, plus Pi's `pi` key and opencode's `exports` when on |
 | `cliff.toml` | always: git-cliff changelog config (commit link from `repository`, extra `commit_preprocessors` from `changelog`) |
@@ -106,7 +106,8 @@ by hand: change the config or the inputs and rebuild.
 - Defaults: `skills/`, `rules/` (`.md`, `.mdc`), `agents/`, `commands/`, `hooks/hooks.json`,
   `mcp.json` (no dot). Any path field in the manifest replaces that folder.
 - The template links `hooks: "./hooks/hooks-cursor.json"` (Cursor schema) and
-  `mcpServers: "./.mcp.json"`; `logo: "assets/icon.png"`.
+  `mcpServers: "./.mcp.json"`; `logo: "assets/icon.png"`, plus `displayName` (as Cursor's
+  official plugin-template does).
 - Variables: `${CURSOR_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_ROOT}`. Local install:
   `~/.cursor/plugins/local/<name>/`.
 
@@ -121,10 +122,11 @@ by hand: change the config or the inputs and rebuild.
 
 ## Gemini CLI
 
-- Manifest: root `gemini-extension.json` **gen** (`name` should match the folder name, so it
-  carries the repo name). MCP servers inline in `mcpServers` (`httpUrl` for HTTP).
+- Manifest: root `gemini-extension.json` **gen** (`name`, `^[a-zA-Z0-9-]+$`, names the install
+  folder and should match the folder name, so it carries the repo name). MCP servers inline in `mcpServers` (`httpUrl` for HTTP).
 - `GEMINI.md` (opt, context file), `commands/*.toml`, `skills/`, `agents/*.md`,
-  `hooks/hooks.json` (Gemini's own schema and events), `policies/*.toml`.
+  `hooks/hooks.json` (Gemini's own schema and events; unknown events are skipped with a
+  warning), `policies/*.toml`.
 - Variables: `${extensionPath}`, `${workspacePath}`. Gallery: repo topic `gemini-cli-extension`.
 
 ## Qwen Code
@@ -183,9 +185,12 @@ by hand: change the config or the inputs and rebuild.
 
 ## Muse
 
-- `.muse-plugin/plugin.json` and `.muse-plugin/marketplace.json` **gen** (off by default).
-  Skills are listed one by one in `capabilities.skills[]`. Known only from obra/superpowers; no
-  docs found [U].
+- `.muse-plugin/plugin.json` **gen** (off by default): `schemaVersion` 1, `compat.manifestDir`,
+  skills listed one by one in `capabilities.skills[]`. A root Agent Plugins `plugin.json` takes
+  over; this file is then an overlay with the same `name`.
+- Marketplaces: `marketplace.json`, `.agents/plugins/marketplace.json`,
+  `.claude-plugin/marketplace.json` **gen**. Install: `muse plugins marketplace add <name>
+  <owner>/<repo>`, then `muse plugins install <plugin>@<name>`.
 
 ## opencode
 
@@ -206,9 +211,13 @@ by hand: change the config or the inputs and rebuild.
 - `package.json` `cline.plugins[{paths, capabilities}]` pointing at `.ts`/`.js` entry files
   (opt, not generated; the template documents a `cline/` folder). Install:
   `cline plugin install <git-url>`.
+- Skills: `.cline/skills/`, `.clinerules/skills/`, `.claude/skills/`, `~/.cline/skills/`; a root
+  `skills/` is not read.
 
 ## Amp
 
 - No manifest: a module `<name>/index.ts` (or a single file) in `.amp/plugins/` or
   `~/.config/amp/plugins/` (the template documents an `amp/` folder; not generated). Skills are
   not scanned: the module registers each `skills/<name>/` folder in code.
+- Skills outside plugins: `.agents/skills`, `.claude/skills` and Amp's config folders;
+  `amp skill add <owner>/<repo>` installs a repo's skills.

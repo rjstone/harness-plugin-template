@@ -13,5 +13,6 @@
     "skills",
     "agent-plugins"
   ],
+  "displayName": "Harness Plugin Template",
   "logo": "assets/icon.png"
 }

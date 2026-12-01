@@ -119,7 +119,7 @@ the plugin uses it; **doc** = described here only, not in the template.
 │   ├── hooks/hooks.json          opt   Copilot schema ({"version":1,"hooks":{"preToolUse":[...]}})
 │   └── lsp.json                  opt
 ├── .kimi-plugin/plugin.json      gen   Kimi Code manifest
-├── .muse-plugin/                 gen   Muse plugin.json + marketplace.json (off by default)
+├── .muse-plugin/plugin.json      gen   Muse manifest (off by default; a root Agent Plugins plugin.json takes over)
 ├── index.js                      opt   opencode v2 directory-form entry: re-exports the plugin
 ├── .opencode/plugins/<name>.js   opt   opencode plugin, V1 + V2 in one dependency-free file
 ├── .pi/extensions/<name>.ts      opt   Pi extension (skills come from "pi.skills": ["./skills"])
@@ -160,9 +160,9 @@ Not generated, on purpose:
   catalogs belong in `rjstone/plugin-marketplace`, which generates them.
 - `skills.sh.json`: optional and hand-written. `npx skills` needs no manifest to find `skills/`;
   this file only groups the skills on the repo's skills.sh page (titles, a sentence each, skill
-  names), which is editorial, like the README. skills.sh re-reads it when someone installs from
-  the repo with the `skills` CLI (`npx skills add <owner>/<repo>`), telemetry on. The template
-  itself has none: its only skill is the placeholder.
+  names), which is editorial, like the README; its `paths` are read by the CLI at install time.
+  That skills.sh re-reads it when someone installs with `npx skills add <owner>/<repo>` is [U].
+  The template itself has none: its only skill is the placeholder.
 
 ## Generator
 
@@ -187,7 +187,7 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
 | Field | Rules | Used by |
 |---|---|---|
 | `name` | see "Name rule"; for a repo named `<x>-plugin` it must be `<x>` | every manifest except Gemini's |
-| `displayName` | ≤ 30 characters (Codex) | Codex, Antigravity, Kimi, Muse |
+| `displayName` | ≤ 30 characters (Codex) | Codex, Cursor, Antigravity, Kimi, Muse |
 | `version` | semver `X.Y.Z`; **the only place the version is written** | every manifest, `package.json` |
 | `description` | ≤ 1024 characters | every manifest; Codex `longDescription` |
 | `shortDescription` | ≤ 30 characters (Codex) | Codex, Kimi |
@@ -212,7 +212,7 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
 | `opencode` | `package.json` `exports["."]` = `./.opencode/plugins/<name>.js` (must exist) |
 | `pi` | `package.json` `pi` key and `pi-package` keyword |
 | `kimi` | `.kimi-plugin/plugin.json` |
-| `muse` | `.muse-plugin/plugin.json`, `marketplace.json` |
+| `muse` | `.muse-plugin/plugin.json` |
 
 `package.json` and `cliff.toml` are always written: `package.json` also carries the dev scripts,
 and `cliff.toml`'s commit link comes from `repository` (plain commit ids when there is none).
@@ -235,8 +235,10 @@ and `cliff.toml`'s commit link comes from `repository` (plain commit ids when th
 ### Content checks
 
 - Skills: one folder per skill under `skills/`, each with `SKILL.md`; `name` equals the folder
-  and passes the name rule; `description` 1-1024 characters, starting "Use when"; no nested
-  `SKILL.md`; `metadata.version` while the opencode catalog is on.
+  and passes the name rule; `description` 1-1024 characters; no nested `SKILL.md` (Agent
+  Plugins 1.0 section 7.1: clients scan only `skills/<name>/`); `metadata.version` while the
+  opencode catalog is on. Starting a description with "Use when" is house style, not checked
+  and not a spec rule.
 - Agents: frontmatter with `name` and `description`.
 - The icon exists.
 - Naming: an error if the repo name (the last segment of `repository`) ends in `-plugin` and
@@ -255,8 +257,8 @@ With no `repository`, or a repo name that doesn't end in `-plugin`, there is no 
 
 Gemini exception: `gemini-extension.json` carries the repo name, not `name`. Gemini's reference
 says "we expect this name to match the extension directory name", and a cloned or linked
-extension folder is named after the repo. Qwen converts the same file. Every other manifest
-carries `name`.
+extension folder is named after the repo. Gemini itself only checks `^[a-zA-Z0-9-]+$` and names
+the install folder after it. Qwen converts the same file. Every other manifest carries `name`.
 
 ## The five format families
 
@@ -274,12 +276,12 @@ carries `name`.
 |---|---|---|
 | 1 | Copilot and VS Code read a root `plugin.json` **without** `$schema` as Copilot's legacy format. | The root `plugin.json` is always strict Agent Plugins 1.0. Copilot then ignores `.claude-plugin/`, so Copilot extras go in `com.github.copilot/` [T]. |
 | 2 | **MCP: four file names, several variable spellings.** Claude `.mcp.json`, Agent Plugins `mcp.json` (`$schema`, `type`), Antigravity `mcp_config.json`, Gemini inline. Cursor reads `mcp.json` but expands only `${CURSOR_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}`. | One `mcp/servers.json`; the generator writes each file. `.cursor-plugin/plugin.json` points Cursor at `.mcp.json`. |
-| 3 | **`hooks/hooks.json` has several schemas**: Claude (also Augment, Junie, Droid), Cursor, Gemini (fixed path). | `hooks/hooks.json` is Claude's schema; Cursor's go in `hooks/hooks-cursor.json`, linked from its manifest (superpowers does the same). Gemini reads `hooks/hooks.json` in its own schema (`BeforeTool`, `AfterTool`, `SessionStart`, ...), so the Claude file is mostly inert there; whether it ever errors is [T]. |
+| 3 | **`hooks/hooks.json` has several schemas**: Claude (also Augment, Junie, Droid), Cursor, Gemini (fixed path). | `hooks/hooks.json` is Claude's schema; Cursor's go in `hooks/hooks-cursor.json`, linked from its manifest (superpowers does the same). Gemini reads `hooks/hooks.json` in its own schema (`BeforeTool`, `AfterTool`, `SessionStart`, ...), so the Claude file is mostly inert there: Gemini prints an "Invalid hook event name" warning for each event it doesn't know and never errors (its `hookRegistry.ts`). |
 | 4 | **A root `hooks.json` is claimed by four schemas**: Agent Plugins 1.1 draft, Antigravity, Devin, Copilot legacy. | No root `hooks.json`. Antigravity now documents its own root `hooks.json` (named groups; `PreToolUse`, `PostToolUse`, `SessionStart`, `PreInvocation`, `PostInvocation`, `Stop`) and Devin reads one too; both stay unsupported until Agent Plugins 1.1 is final and the schemas are compared. |
 | 5 | **Root `AGENTS.md`**: Devin loads it as an always-on rule; Antigravity warns and ignores it; coding agents read it as dev instructions. | Decided (the user, 2026-11-27): keep dev instructions here and accept that Devin users get them. superpowers does the same. |
-| 6 | **Agents**: frontmatter differs (Claude `model: sonnet`, Antigravity `model: flash`, Copilot `*.agent.md`). | `agents/*.md` in Claude format; Copilot copies keep only `name` and `description`. Antigravity with Claude model names is [T]. |
+| 6 | **Agents**: frontmatter differs (Claude `model: sonnet`, Antigravity `model: flash`, Copilot `*.agent.md`). | `agents/*.md` in Claude format; Copilot copies keep only `name` and `description`. Antigravity documents only `inherit`, `flash_lite`, `flash` and `pro` for `model`, so a Claude model name there is probably unsupported [T]. |
 | 7 | **Commands**: Claude and Cursor read `commands/*.md`, Gemini `commands/*.toml`, Qwen both, Antigravity warns about `commands/`. | Prefer skills. `.md` and `.toml` commands coexist without clashing. |
-| 8 | **Icon fields**: Claude `icon`, Agent Plugins 1.1 `assets/icon.png`, Codex `logo` + `composerIcon`, Cursor, Antigravity (≥ 128 px) and Devin `logo`. | One `assets/icon.png` for all. Claude documents an `icon` field read only by its directory listing; the template leaves it out because the claude.ai marketplace sync (Agent SDK) warns about it as an unknown key (2026-11-28), and keeps a generated copy at `.claude-plugin/icon.png`, a location no Claude doc names [U]. Cursor and Antigravity `logo` are written `assets/icon.png` (relative, no `./`, as their docs show); Codex's `./assets/icon.png`. |
+| 8 | **Icon fields**: Claude `icon`, Agent Plugins 1.1 `assets/icon.png`, Codex `logo` + `composerIcon`, Cursor, Antigravity (≥ 128 px) and Devin `logo`. | One `assets/icon.png` for all. Claude documents an `icon` field read only by its directory listing; the template leaves it out because the claude.ai marketplace sync (Agent SDK) warns about it as an unknown key (2026-11-28), and keeps a generated copy at `.claude-plugin/icon.png`, a location no Claude doc names [U]. Cursor and Antigravity `logo` are written `assets/icon.png` (relative, no `./`, as their docs and Cursor's official plugins show); Codex's `./assets/icon.png`. |
 | 9 | **Cursor**: precedence between a root `plugin.json` and `.cursor-plugin/plugin.json` is undocumented. | [T]. If the root one wins, Cursor gets skills + MCP only. |
 | 10 | Claude's `skills` manifest path **adds** to `skills/`; Cursor's **replaces** it. | Never set `skills` in a manifest (Kimi's `./skills/` is the same folder). |
 | 11 | Claude doesn't load a plugin's root `CLAUDE.md`; `claude plugin validate` may warn. | Accept it: it's the dev-instruction file. |
@@ -322,10 +324,10 @@ never from a hard-coded path.
 | Devin | `devin plugins install <owner>/<repo>` |
 | Hermes | `hermes plugins install <owner>/<repo>` (installs disabled) |
 | Kimi Code | `/plugins install https://github.com/<owner>/<repo>` |
-| Muse | [U] |
+| Muse | `muse plugins marketplace add <name> <owner>/<repo>`, then `muse plugins install <plugin>@<name>` |
 | opencode | code: `opencode plugin add github:<owner>/<repo>`; skills only: add `https://raw.githubusercontent.com/<owner>/<repo>/main/skills/` to `skills` in `opencode.json` |
 | Pi | `pi install git:github.com/<owner>/<repo>@vX.Y.Z` |
-| Amp | `amp plugins add <url>` (code plugin) |
+| Amp | skills: `amp skill add <owner>/<repo>`; code plugin: `amp plugins add <url>` |
 | Cline | `cline plugin install <git-url>` (code plugin) |
 | `npx skills` | `npx skills add <owner>/<repo>` |
 
@@ -510,7 +512,9 @@ Not shown there: a root Agent Plugins `plugin.json`, `mcp.json`, agents, command
 - `.cursor-plugin/plugin.json`: `name` required; `description`, `version`, `author{name,
   email}`, `homepage`, `repository`, `license`, `keywords`, `logo` (relative path such as
   `assets/logo.svg`, or a URL; no `..`), `rules`, `agents`, `skills`, `commands`, `hooks`,
-  `mcpServers` (every path field replaces discovery), `variables`. No `displayName`.
+  `mcpServers` (every path field replaces discovery), `variables`. `displayName` is not on the
+  reference page, but Cursor's official `cursor/plugin-template` sets it. cursor.com's docs now
+  redirect to docs.grok.com (same content).
 - Defaults: `rules/` (`.md`, `.mdc`), `agents/`, `skills/`, `commands/`, `hooks/hooks.json`,
   `mcp.json` (no dot, so `.mcp.json` is named in `mcpServers`). MCP expands
   `${CURSOR_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_ROOT}`. Local install:
@@ -558,12 +562,14 @@ Not shown there: a root Agent Plugins `plugin.json`, `mcp.json`, agents, command
 
 ### Devin (docs.devin.ai/cli/extensibility/plugins/overview)
 - Lookup: `.devin-plugin/plugin.json`, `.claude-plugin/plugin.json`, root `plugin.json`. Loads
-  root `AGENTS.md` as an always-on rule, `rules/*.md`, `agents/`, root `hooks.json`, `.mcp.json`.
+  root `AGENTS.md` as an always-on rule, `rules/*.md`, `agents/`, root `hooks.json` (Devin's own
+  Claude-style format, not Agent Plugins 1.1), `.mcp.json`.
 
 ### Hermes Agent (hermes-agent.nousresearch.com)
 - Native `plugin.yaml` + `__init__.py` `register(ctx)` at the plugin root (the docs name no
   `.hermes-plugin/`; which wins over a root `plugin.json` is [U]); also loads Agent Plugins packages
-  (skills + `mcp.json`), installed disabled. Validator: `hermes plugins validate`.
+  (skills + `mcp.json`), installed disabled; its key under `extensions` is
+  `com.nousresearch.hermes`. Validator: `hermes plugins validate`.
 
 ### Kimi Code (kimi.com/code/docs/en/kimi-code-cli/customization/plugins)
 - Root `kimi.plugin.json` wins over `.kimi-plugin/plugin.json`. Name
@@ -575,8 +581,13 @@ Not shown there: a root Agent Plugins `plugin.json`, `mcp.json`, agents, command
 - Install: `/plugins install https://github.com/<owner>/<repo>` (also `/tree/<ref>`,
   `/releases/tag/<tag>`, `/commit/<sha>`).
 
-### Muse
-- Known only from superpowers (above); no docs found (2026-12-01).
+### Muse (meta-models.github.io/muse-code-sdk, guides/plugins)
+- `.muse-plugin/plugin.json`: `schemaVersion` (integer 1), `name`, `compat.manifestDir`
+  (`.muse-plugin`), `capabilities` (skills and commands listed one by one as
+  `{id, path, enabledDefault?}`; nothing is found by default). A root `plugin.json` with the exact
+  Agent Plugins 1.0.0 `$schema` takes over, and `.muse-plugin/plugin.json` becomes an overlay
+  whose `name` must match. Marketplaces: `marketplace.json`, `.agents/plugins/marketplace.json`,
+  `.claude-plugin/marketplace.json` (no `.muse-plugin/marketplace.json`).
 
 ### opencode v2 (opencode.ai/docs/build/plugins)
 - npm package; `package.json` `exports` (`.`/`./server`, `./tui`, `./gui-experimental`,
@@ -587,16 +598,23 @@ Not shown there: a root Agent Plugins `plugin.json`, `mcp.json`, agents, command
 
 ### Pi (earendil-works/pi, docs/packages.md)
 - `package.json` with `keywords: ["pi-package"]` and optional `pi{extensions, skills, prompts,
-  themes}`; without it, conventional `extensions/`, `skills/`, `prompts/`, `themes/`. Host
+  themes}`; without it, conventional `extensions/`, `skills/`, `prompts/`, `themes/`. A `pi` key
+  replaces that discovery for every type, so it must list everything the package ships. Host
   packages go in `peerDependencies`.
 
 ### Cline (docs.cline.bot/customization/plugins)
-- `package.json` `cline.plugins[{paths, capabilities}]`; the entry exports an `AgentPlugin`
-  with `setup(api, ctx)`. SDK and CLI only, not the IDE extensions.
+- `package.json` `cline.plugins[{paths, capabilities}]` (`tools`, `commands`, `rules`,
+  `messageBuilders`, `providers`, `automationEvents`, `hooks`); the entry exports an
+  `AgentPlugin` with `setup(api, ctx)`. SDK and CLI only, not the IDE extensions. Plugins carry
+  no skills: Cline reads `SKILL.md` from `.cline/skills/`, `.clinerules/skills/`,
+  `.claude/skills/` and `~/.cline/skills/`, not a root `skills/`. Catalog: `cline/marketplace`
+  (by PR).
 
 ### Amp (ampcode.com/docs/customize/plugins)
-- `<name>/index.ts` exporting `default function (amp: PluginAPI)`; skills only through
-  `amp.registerSkill({path})`.
+- `<name>/index.ts` exporting `default function (amp: PluginAPI)`; a plugin's skills only
+  through `amp.registerSkill({path})`. Outside plugins Amp finds skills in `.agents/skills`,
+  `.claude/skills` and its config folders, and `amp skill add <owner>/<repo>` installs a repo's
+  skills.
 
 ### npx skills (vercel-labs/skills)
 - Finds a root `SKILL.md`, then `skills/` (and `.curated`, `.experimental`, `.system`) up to 3

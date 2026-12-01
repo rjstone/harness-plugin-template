@@ -57,9 +57,24 @@ test('writes every enabled manifest, then --check is clean', () => {
   assert.equal(read(root, '.claude-plugin/marketplace.json').plugins[0].source, './');
   assert.deepEqual(read(root, 'skills/index.json'), { skills: [{ name: 'hello', version: '0.1.0', files: ['SKILL.md'] }] });
   const pkg = read(root, 'package.json');
-  assert.equal(pkg.main, '.opencode/plugins/demo-plugin.js');
+  // opencode documents an `exports` map, not `main`.
+  assert.deepEqual(pkg.exports, { '.': './.opencode/plugins/demo-plugin.js' });
+  assert.equal('main' in pkg, false);
   assert.ok(pkg.keywords.includes('pi-package'));
   assert.deepEqual(pkg.pi, { skills: ['./skills'] });
+});
+
+test('Cursor and Kimi manifests carry only documented fields', () => {
+  const root = fixture(config({ author: { name: 'someone', email: 'a@b.c', url: 'https://b.c' } }));
+  put(root, '.opencode/plugins/demo-plugin.js', 'export default {};');
+  write(root, plan(root));
+  const cursor = read(root, '.cursor-plugin/plugin.json');
+  assert.equal('displayName' in cursor, false);
+  assert.equal(cursor.logo, 'assets/icon.png');
+  assert.deepEqual(cursor.author, { name: 'someone', email: 'a@b.c' });
+  const kimi = read(root, '.kimi-plugin/plugin.json');
+  assert.equal('capabilities' in kimi.interface, false);
+  assert.equal(kimi.skills, './skills/');
 });
 
 test('copies the icon into .claude-plugin/ and leaves the icon key out of the Claude manifest', () => {

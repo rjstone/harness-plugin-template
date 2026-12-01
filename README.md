@@ -48,6 +48,7 @@ Replace `<owner>/<repo>` and `<name>` with the plugin's own.
 | JetBrains Junie CLI | `/extensions marketplace add <owner>/<repo>`, then `/extensions install <name>` |
 | Devin | `devin plugins install <owner>/<repo>` |
 | Hermes | `hermes plugins install <owner>/<repo>` |
+| Kimi Code | `/plugins install https://github.com/<owner>/<repo>` |
 | opencode | add `https://raw.githubusercontent.com/<owner>/<repo>/main/skills/` to `skills` in `opencode.json` |
 | Pi | `pi install git:github.com/<owner>/<repo>` |
 | Any agent, skills only | `npx skills add <owner>/<repo>` |

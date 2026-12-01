@@ -3,8 +3,7 @@
   "version": "0.1.0",
   "description": "Template for one coding-agent plugin that installs into Claude Code, Codex, Copilot, Cursor, Antigravity, Gemini CLI, opencode, Pi and other harnesses, and through npx skills.",
   "author": {
-    "name": "rjstone",
-    "url": "https://github.com/rjstone"
+    "name": "rjstone"
   },
   "homepage": "https://github.com/rjstone/harness-plugin-template",
   "repository": "https://github.com/rjstone/harness-plugin-template",
@@ -14,6 +13,5 @@
     "skills",
     "agent-plugins"
   ],
-  "displayName": "Harness Plugin Template",
-  "logo": "./assets/icon.png"
+  "logo": "assets/icon.png"
 }

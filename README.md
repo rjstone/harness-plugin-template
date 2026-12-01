@@ -15,9 +15,10 @@ only that one, so nothing here ends up in a new plugin repo.
 
 ## How it is used
 
-- **In CI.** A plugin's `check.yml` passes `template-repo: rjstone/harness-plugin-template` to the
-  shared `check` workflow in [rjstone/plugin-ci](https://github.com/rjstone/plugin-ci), which
-  fetches this branch and runs the script from the plugin's root. Each differing file is a
+- **In CI.** A plugin's `check.yml` (generated from `ci.templateRepo` in its `plugin.config.json`)
+  passes `template-repo: rjstone/harness-plugin-template` to the shared `plugin-check` workflow in
+  [rjstone/plugin-marketplace](https://github.com/rjstone/plugin-marketplace), which fetches this
+  branch and runs the script from the plugin's root. Each differing file is a
   warning; the run never fails for drift. In the template itself the same step checks that every
   listed path exists on `main`, and fails when one doesn't.
 - **By hand, in a plugin repo**, to pull the template's versions in:

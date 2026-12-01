@@ -11,8 +11,5 @@ scripts/frontmatter.ts
 scripts/release.sh
 tests/build.test.ts
 tsconfig.json
-.github/workflows/check.yml
-.github/workflows/release.yml
-? .github/workflows/notify-marketplace.yml
 CLAUDE.md
 AGENTS.md :: template-reference:

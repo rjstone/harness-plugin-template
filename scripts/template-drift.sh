@@ -2,7 +2,7 @@
 # shellcheck disable=SC2317  # the last line is a safety net: main exits by itself
 # Report (or, with --apply, fix) drift between a plugin repo and the template it was made from.
 # This script lives on the template's "maintenance" branch, next to template-files.txt. Plugin
-# repos don't carry a copy: CI fetches the branch and runs it (rjstone/plugin-ci, check.yml).
+# repos don't carry a copy: CI fetches the branch and runs it (the shared plugin-check workflow in rjstone/plugin-marketplace).
 # Usage, from the plugin repo's root:  bash PATH/TO/template-drift.sh [--apply] [TEMPLATE_DIR]
 # TEMPLATE_DIR is a checkout of the template's default branch (fetched when not given).
 # The list of files is template-files.txt beside this script (or $TEMPLATE_DRIFT_LIST). A line

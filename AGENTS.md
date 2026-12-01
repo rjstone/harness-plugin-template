@@ -136,6 +136,7 @@ the plugin uses it; **doc** = described here only, not in the template.
 │   │                                   a manual run or a pushed vX.Y.Z tag
 │   └── notify-marketplace.yml    opt   report a tag to rjstone/plugin-marketplace again, by hand
 ├── AGENTS.md, CLAUDE.md          core  CLAUDE.md is "@AGENTS.md" plus Claude-only notes
+├── DESIGN.md                     core  quick reference: the generator, and the files each harness looks for
 ├── README.md                     core  ≥ 40 words (Claude directory check); install table
 ├── TODO.md                       core  open work and the [T] install tests
 ├── skills.sh.json                opt   groups for the repo's skills.sh page (hand-written)

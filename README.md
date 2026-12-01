@@ -26,7 +26,8 @@ small workflows that call the shared ones in
 4. Run `node scripts/build.ts` (Node 22.18 or later) and commit what it writes.
 
 [`AGENTS.md`](AGENTS.md) documents the full layout, every metadata file, the conflicts between
-harnesses and how this layout resolves them.
+harnesses and how this layout resolves them. [`DESIGN.md`](DESIGN.md) is the quick reference:
+what the generator reads and writes, and which files each harness looks for.
 
 ## Installing a plugin made from it
 

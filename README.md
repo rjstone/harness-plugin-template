@@ -10,6 +10,7 @@ only that one, so nothing here ends up in a new plugin repo.
 | `scripts/template-drift.sh` | reports (or, with `--apply`, fixes) drift between a plugin repo and the template |
 | `tests/template-drift.test.ts` | the script's tests (`node --test tests/*.test.ts`, no network) |
 | `docs/superpowers/` | the template family's specs and plans |
+| `.agents/skills/harness-plugin-template-specs/` | agent skill: per-harness layout and manifest specs (one reference file per harness, with links to the full docs) for checking the template's generated files |
 | `.github/workflows/maintenance.yml` | this branch's checks |
 
 ## How it is used

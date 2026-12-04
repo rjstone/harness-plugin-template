@@ -606,3 +606,42 @@ test('ci is required', () => {
   assert.equal(p.files.size, 0);
   assert.match(p.errors.join('\n'), /ci is required/);
 });
+
+test('turning claude off removes a stale .mcp.json', () => {
+  const root = fixture();
+  put(root, 'mcp/servers.json', JSON.stringify({ servers: { s: { type: 'stdio', command: 'node', args: ['x'] } } }));
+  write(root, plan(root));
+  assert.ok(existsSync(join(root, '.mcp.json')));
+  const off = config();
+  (off.harnesses as Record<string, boolean>).claude = false;
+  put(root, 'plugin.config.json', JSON.stringify(off));
+  const p = plan(root);
+  assert.ok(diff(root, p).leftover.includes('.mcp.json'));
+  write(root, p);
+  assert.ok(!existsSync(join(root, '.mcp.json')));
+});
+
+test('{data} in args or cwd is an error with cursor on and gemini off', () => {
+  const root = fixture();
+  const off = config();
+  (off.harnesses as Record<string, boolean>).gemini = false;
+  put(root, 'plugin.config.json', JSON.stringify(off));
+  put(root, 'mcp/servers.json', JSON.stringify({ servers: {
+    a: { type: 'stdio', command: 'node', args: ['{data}/x'] },
+    b: { type: 'stdio', command: 'node', cwd: '{data}' },
+  } }));
+  const errors = plan(root).errors.join('\n');
+  assert.match(errors, /a \(cursor\).*\{data\}/);
+  assert.match(errors, /b \(cursor\).*\{data\}/);
+  assert.doesNotMatch(errors, /\(gemini\)/);
+});
+
+test('targets.cursor extras with {data} or {client} are an error', () => {
+  const root = fixture();
+  put(root, 'mcp/servers.json', JSON.stringify({ servers: {
+    s: { type: 'stdio', command: 'node', args: ['x'], targets: { cursor: { env: { A: '{data}' }, note: '{client}' } } },
+  } }));
+  const errors = plan(root).errors.join('\n');
+  assert.match(errors, /targets\.cursor.*\{data\}/);
+  assert.match(errors, /targets\.cursor.*\{client\}/);
+});

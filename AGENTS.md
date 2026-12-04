@@ -252,7 +252,9 @@ and `cliff.toml`'s commit link comes from `repository` (plain commit ids when th
   `serverUrl` (Antigravity) and `url` (Cursor, which infers the transport from `command` or `url`;
   its stdio servers carry no `type` either).
 - `.mcp.json` is written only while `claude` is on (it is the Claude-layout file). Cursor's servers
-  are inline in `.cursor-plugin/plugin.json`.
+  are inline in `.cursor-plugin/plugin.json`. Turning `claude` off also removes `.mcp.json`, so Droid
+  and Augment (Claude layout, no flag of their own) lose MCP; Devin and Qwen still get `mcp.json`
+  through `agentPlugins`.
 
 ### Content checks
 
@@ -286,7 +288,7 @@ the install folder after it. Qwen converts the same file. Every other manifest c
 
 | Family | Harnesses | What they read |
 |---|---|---|
-| **A. Agent Plugins 1.0** | Codex, Copilot CLI, VS Code, Cursor (skills + MCP only), Kiro, Qwen, Hermes, Devin, Antigravity (shadowed by its own file) | root `plugin.json` with `$schema`, `skills/<n>/SKILL.md`, root `mcp.json` |
+| **A. Agent Plugins 1.0** | Codex, Copilot CLI, VS Code, Kiro, Qwen, Hermes, Devin, Antigravity (shadowed by its own file) | root `plugin.json` with `$schema`, `skills/<n>/SKILL.md`, root `mcp.json` |
 | **B. Claude layout** | Claude Code; also Copilot CLI (legacy), VS Code, Droid, Augment, Junie (marketplace), Devin, `npx skills`, Qwen (converts) | `.claude-plugin/plugin.json` + `marketplace.json`, components at the root |
 | **C. Own manifest file** | Cursor (full set), Antigravity, Gemini CLI, Qwen (native), Kimi Code, Muse | `.cursor-plugin/`, `.antigravity-plugin/`, `gemini-extension.json`, `qwen-extension.json`, `.kimi-plugin/`, `.muse-plugin/` |
 | **D. Code packages** | opencode, Pi, Cline, Amp, Hermes (native) | a package with its own entry point |
@@ -297,7 +299,7 @@ the install folder after it. Qwen converts the same file. Every other manifest c
 | # | Conflict | Resolution |
 |---|---|---|
 | 1 | Copilot and VS Code read a root `plugin.json` **without** `$schema` as Copilot's legacy format. | The root `plugin.json` is always strict Agent Plugins 1.0. Copilot then ignores `.claude-plugin/`, so Copilot extras go in `com.github.copilot/` [T]. |
-| 2 | **MCP: four file names, several variable spellings.** Claude `.mcp.json`, Agent Plugins `mcp.json` (`$schema`, `type`), Antigravity `mcp_config.json`, Gemini inline. Cursor expands only `${CURSOR_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}` (not `${PLUGIN_ROOT}` or any data variable; tested 2026-12-04 with Cursor 3.32.25), and its marketplace requires every `${VAR}` in the MCP config to be declared in the manifest `variables`. | One `mcp/servers.json`; the generator writes each file. `.cursor-plugin/plugin.json` carries the servers inline with `${CURSOR_PLUGIN_ROOT}` and without `{data}` env entries, so `.mcp.json` is only for the Claude-layout harnesses. |
+| 2 | **MCP: four file names, several variable spellings.** Claude `.mcp.json`, Agent Plugins `mcp.json` (`$schema`, `type`), Antigravity `mcp_config.json`, Gemini inline. Cursor expands only `${CURSOR_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_ROOT}` (not `${PLUGIN_ROOT}` or any data variable; tested 2026-12-04 with Cursor 3.32.25), and its marketplace requires every `${VAR}` in the MCP config to be declared in the manifest `variables`. | One `mcp/servers.json`; the generator writes each file. `.cursor-plugin/plugin.json` carries the servers inline with `${CURSOR_PLUGIN_ROOT}` and without `{data}` env entries, so `.mcp.json` is only for the Claude-layout harnesses. `${CURSOR_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_ROOT}` are Cursor built-ins and need no `variables` entry (Cursor's own plugin reference uses `${CURSOR_PLUGIN_ROOT}` with none); any other `${VAR}` a plugin adds through `targets.cursor` must be declared in `variables` through the `cursor` config extras (deep-merged into `.cursor-plugin/plugin.json`). |
 | 3 | **`hooks/hooks.json` has several schemas**: Claude (also Augment, Junie, Droid), Cursor, Gemini (fixed path). | `hooks/hooks.json` is Claude's schema; Cursor's go in `hooks/hooks-cursor.json`, linked from its manifest (superpowers does the same). Gemini reads `hooks/hooks.json` in its own schema (`BeforeTool`, `AfterTool`, `SessionStart`, ...), so the Claude file is mostly inert there: Gemini prints an "Invalid hook event name" warning for each event it doesn't know and never errors (its `hookRegistry.ts`). |
 | 4 | **A root `hooks.json` is claimed by four schemas**: Agent Plugins 1.1 draft, Antigravity, Devin, Copilot legacy. | No root `hooks.json`. Antigravity now documents its own root `hooks.json` (named groups; `PreToolUse`, `PostToolUse`, `SessionStart`, `PreInvocation`, `PostInvocation`, `Stop`) and Devin reads one too; both stay unsupported until Agent Plugins 1.1 is final and the schemas are compared. |
 | 5 | **Root `AGENTS.md`**: Devin loads it as an always-on rule; Antigravity warns and ignores it; coding agents read it as dev instructions. | Decided (the user, 2026-11-27): keep dev instructions here and accept that Devin users get them. superpowers does the same. |

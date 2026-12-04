@@ -107,7 +107,7 @@ by hand: change the config or the inputs and rebuild.
   `mcp.json` (no dot). Any path field in the manifest replaces that folder.
 - The template links `hooks: "./hooks/hooks-cursor.json"` (Cursor schema) and
   `mcpServers` inline (`${CURSOR_PLUGIN_ROOT}`, no `{data}` entries: Cursor expands no data
-  variable and its marketplace wants every `${VAR}` declared); `logo: "assets/icon.png"`, plus `displayName` (as Cursor's
+  variable and its marketplace wants every `${VAR}` declared; `${CURSOR_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_ROOT}` are Cursor built-ins and need no `variables` entry (Cursor's reference uses `${CURSOR_PLUGIN_ROOT}` with none); any other `${VAR}` a plugin adds through `targets.cursor` must be declared in `variables` through the `cursor` config extras (deep-merged into `.cursor-plugin/plugin.json`).); `logo: "assets/icon.png"`, plus `displayName` (as Cursor's
   official plugin-template does).
 - Variables: `${CURSOR_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_ROOT}`. Local install:
   `~/.cursor/plugins/local/<name>/`.

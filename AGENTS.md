@@ -239,6 +239,14 @@ and `cliff.toml`'s commit link comes from `repository` (plain commit ids when th
   anywhere else (`args`, `cwd`, `url`) is an error while `gemini` is on. Harnesses that read
   `.mcp.json` without a data variable (Cursor, Augment) pass `${CLAUDE_PLUGIN_DATA}` through
   unexpanded, so a program should also treat a value still containing `${` as unset.
+- `{client}` becomes the client type the program should assume: `gemini` in Gemini's file,
+  `antigravity` in `mcp_config.json`. Agent Plugins and Claude have none, so `env` entries using it
+  are left out of `mcp.json` and `.mcp.json` (shared by several harnesses); `{client}` anywhere
+  else is an error there.
+- `targets` (per server) holds extra keys for one output only, keyed `agentPlugins`, `claude`,
+  `antigravity` or `gemini`: deep-merged into that output's server after substitution (for example
+  Antigravity `timeoutSeconds` and `tools`, Gemini `timeout`). Other outputs never see them; a key
+  naming no output is an error.
 - `http` servers become `streamable-http` (Agent Plugins), `http` (Claude), `httpUrl` (Gemini)
   and `serverUrl` (Antigravity).
 

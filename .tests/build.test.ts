@@ -169,6 +169,58 @@ test('Gemini leaves out env entries that use {data}, and keeps the rest', () => 
   assert.deepEqual(read(root, '.mcp.json').mcpServers.s.env, { STATE: '${CLAUDE_PLUGIN_DATA}/state', MODE: 'x', ONLY: '${CLAUDE_PLUGIN_DATA}' });
 });
 
+test('{client} becomes the client type in single-harness files and is left out elsewhere', () => {
+  const root = fixture();
+  put(root, 'mcp/servers.json', JSON.stringify({ servers: {
+    s: { type: 'stdio', command: 'node', args: ['{root}/s.js'], env: { SUBHARNESS_CLIENT_TYPE: '{client}', K: 'v' } },
+  } }));
+  const p = plan(root);
+  assert.deepEqual(p.errors, []);
+  write(root, p);
+  assert.deepEqual(read(root, 'gemini-extension.json').mcpServers.s.env, { SUBHARNESS_CLIENT_TYPE: 'gemini', K: 'v' });
+  assert.deepEqual(read(root, 'mcp_config.json').mcpServers.s.env, { SUBHARNESS_CLIENT_TYPE: 'antigravity', K: 'v' });
+  assert.deepEqual(read(root, '.mcp.json').mcpServers.s.env, { K: 'v' });
+  assert.deepEqual(read(root, 'mcp.json').mcpServers.s.env, { K: 'v' });
+});
+
+test('{client} outside env is an error for outputs without a client type', () => {
+  const root = fixture();
+  put(root, 'mcp/servers.json', JSON.stringify({ servers: {
+    s: { type: 'stdio', command: 'node', args: ['--client-type', '{client}'] },
+  } }));
+  assert.match(plan(root).errors.join('\n'), /\(claude\).*\{client\}/);
+});
+
+test('targets are merged into one output only and never copied elsewhere', () => {
+  const root = fixture();
+  put(root, 'mcp/servers.json', JSON.stringify({ servers: {
+    s: {
+      type: 'stdio', command: 'node', args: ['{root}/s.js'],
+      targets: { antigravity: { timeoutSeconds: 600, tools: { agent: { eager: true } } }, gemini: { timeout: 600000 } },
+    },
+  } }));
+  const p = plan(root);
+  assert.deepEqual(p.errors, []);
+  write(root, p);
+  const a = read(root, 'mcp_config.json').mcpServers.s;
+  assert.equal(a.timeoutSeconds, 600);
+  assert.equal(a.tools.agent.eager, true);
+  assert.equal(read(root, 'gemini-extension.json').mcpServers.s.timeout, 600000);
+  for (const f of ['.mcp.json', 'mcp.json']) {
+    const s = read(root, f).mcpServers.s;
+    for (const k of ['timeoutSeconds', 'timeout', 'tools', 'targets']) assert.equal(s[k], undefined, `${f} ${k}`);
+  }
+  assert.equal(a.targets, undefined);
+});
+
+test('targets naming an unknown output is an error', () => {
+  const root = fixture();
+  put(root, 'mcp/servers.json', JSON.stringify({ servers: {
+    s: { type: 'stdio', command: 'node', args: ['x'], targets: { cursor: {} } },
+  } }));
+  assert.match(plan(root).errors.join('\n'), /targets/);
+});
+
 test('Gemini gets ${extensionPath} and a context file when GEMINI.md exists', () => {
   const root = fixture();
   put(root, 'GEMINI.md', '# Context\n');

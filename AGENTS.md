@@ -234,7 +234,11 @@ and `cliff.toml`'s commit link comes from `repository` (plain commit ids when th
 
 - `command` is one bare token (Agent Plugins doesn't expand variables in it): put paths in `args`.
 - `{root}` and `{data}` become each harness's variables (see "Variables"). Gemini has no data
-  variable, so `{data}` is an error while `gemini` is on.
+  variable, so its copy leaves out every `env` entry whose value uses `{data}`: the program must
+  then fall back to a default folder of its own (for example `$XDG_STATE_HOME/<name>`). `{data}`
+  anywhere else (`args`, `cwd`, `url`) is an error while `gemini` is on. Harnesses that read
+  `.mcp.json` without a data variable (Cursor, Augment) pass `${CLAUDE_PLUGIN_DATA}` through
+  unexpanded, so a program should also treat a value still containing `${` as unset.
 - `http` servers become `streamable-http` (Agent Plugins), `http` (Claude), `httpUrl` (Gemini)
   and `serverUrl` (Antigravity).
 

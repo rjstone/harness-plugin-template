@@ -128,10 +128,7 @@ test('MCP servers get each harness variable spelling', () => {
     local: { type: 'stdio', command: 'node', args: ['{root}/mcp/server.js'], env: { DATA: '{data}' } },
     remote: { type: 'http', url: 'https://example.com/mcp' },
   } }));
-  // Gemini has no data variable, so it must be off for {data} to be allowed.
-  const cfg = config();
-  (cfg.harnesses as Record<string, boolean>).gemini = false;
-  put(root, 'plugin.config.json', JSON.stringify(cfg));
+  // Gemini has no data variable: its copy leaves the DATA entry out (tested below).
   const p = plan(root);
   assert.deepEqual(p.errors, []);
   write(root, p);
@@ -155,6 +152,21 @@ test('{data} with Gemini on is an error, and so is a path in command', () => {
   const errors = plan(root).errors.join('\n');
   assert.match(errors, /a \(gemini\).*\{data\}/);
   assert.match(errors, /server b: command must be one bare token/);
+});
+
+test('Gemini leaves out env entries that use {data}, and keeps the rest', () => {
+  const root = fixture();
+  put(root, 'mcp/servers.json', JSON.stringify({ servers: {
+    s: { type: 'stdio', command: 'node', args: ['{root}/s.js'], env: { STATE: '{data}/state', MODE: 'x', ONLY: '{data}' } },
+    t: { type: 'stdio', command: 'node', args: ['{root}/t.js'], env: { STATE: '{data}' } },
+  } }));
+  const p = plan(root);
+  assert.deepEqual(p.errors, []);
+  write(root, p);
+  const g = read(root, 'gemini-extension.json');
+  assert.deepEqual(g.mcpServers.s.env, { MODE: 'x' });
+  assert.equal(g.mcpServers.t.env, undefined);
+  assert.deepEqual(read(root, '.mcp.json').mcpServers.s.env, { STATE: '${CLAUDE_PLUGIN_DATA}/state', MODE: 'x', ONLY: '${CLAUDE_PLUGIN_DATA}' });
 });
 
 test('Gemini gets ${extensionPath} and a context file when GEMINI.md exists', () => {

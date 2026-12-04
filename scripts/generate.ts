@@ -239,7 +239,14 @@ const VARS: Record<Target, Vars> = {
 
 function mcpServers(src: McpSource, t: Target, errors: string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [name, s0] of Object.entries(src.servers)) {
+  for (const [name, s1] of Object.entries(src.servers)) {
+    // A harness with no data variable (Gemini) gets no env entry that uses {data}: the program
+    // then falls back to its own default folder. {data} anywhere else stays an error.
+    let s0 = s1;
+    if (VARS[t].data === undefined && s1.type === 'stdio' && isObject(s1.env)) {
+      const env = Object.fromEntries(Object.entries(s1.env).filter(([, x]) => !(typeof x === 'string' && x.includes('{data}'))));
+      s0 = { ...s1, env: Object.keys(env).length ? env : undefined };
+    }
     const s = substAll<McpServer>(s0, VARS[t], `mcp server ${name} (${t})`, errors);
     if (s.type === 'stdio') {
       const base = clean({ command: s.command, args: s.args, env: s.env, cwd: s.cwd });

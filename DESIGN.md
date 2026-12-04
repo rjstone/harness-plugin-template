@@ -29,7 +29,7 @@ generator; **opt** = add it when the plugin uses it; **[U]** = not confirmed in 
 | Output | For |
 |---|---|
 | `plugin.json`, `mcp.json` | Agent Plugins 1.0 (Codex settings in `extensions["com.openai"]`) |
-| `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.claude-plugin/icon.png`, `.mcp.json` | Claude Code and the harnesses that read its layout |
+| `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.claude-plugin/icon.png`, `.mcp.json` (only with `claude` on) | Claude Code and the harnesses that read its layout |
 | `.cursor-plugin/plugin.json` | Cursor |
 | `.antigravity-plugin/plugin.json`, `mcp_config.json` | Antigravity |
 | `gemini-extension.json` | Gemini CLI |
@@ -101,12 +101,13 @@ by hand: change the config or the inputs and rebuild.
 
 ## Cursor
 
-- Manifest: `.cursor-plugin/plugin.json` **gen** (or a root Agent Plugins `plugin.json`, skills
-  and MCP only; which wins is [U]).
+- Manifest: `.cursor-plugin/plugin.json` **gen**; it wins over a root Agent Plugins `plugin.json`
+  (tested 2026-12-04, Cursor 3.32.25).
 - Defaults: `skills/`, `rules/` (`.md`, `.mdc`), `agents/`, `commands/`, `hooks/hooks.json`,
   `mcp.json` (no dot). Any path field in the manifest replaces that folder.
 - The template links `hooks: "./hooks/hooks-cursor.json"` (Cursor schema) and
-  `mcpServers: "./.mcp.json"`; `logo: "assets/icon.png"`, plus `displayName` (as Cursor's
+  `mcpServers` inline (`${CURSOR_PLUGIN_ROOT}`, no `{data}` entries: Cursor expands no data
+  variable and its marketplace wants every `${VAR}` declared); `logo: "assets/icon.png"`, plus `displayName` (as Cursor's
   official plugin-template does).
 - Variables: `${CURSOR_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_ROOT}`. Local install:
   `~/.cursor/plugins/local/<name>/`.

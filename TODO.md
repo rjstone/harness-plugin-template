@@ -27,8 +27,6 @@ git).
 Each item names the conflict number in `AGENTS.md` where there is one. Use a throwaway repo made
 from the template, one real install per harness.
 
-- [ ] **Cursor**: which wins when both a root `plugin.json` and `.cursor-plugin/plugin.json`
-  exist (conflict 9)? superpowers ships only `.cursor-plugin/`, so this is not shown there.
 - [ ] **Codex**: root Agent Plugins `plugin.json` with `extensions.com.openai` vs
   `.codex-plugin/plugin.json` (superpowers' choice). Install both forms (conflict 13), and
   confirm `hooks: {}` stops Codex loading `hooks/hooks.json` (conflict 12).

@@ -453,9 +453,9 @@ Releasing `vX.Y.Z`, either way:
 
 - **From a clone** (people and agents; no tag to push):
   1. `bash scripts/release.sh X.Y.Z`: sets `version` in `plugin.config.json`, rebuilds the
-     generated files, runs `scripts/release-extra.sh X.Y.Z` if the plugin has one, and
-     regenerates `CHANGELOG.md`.
-  2. Commit everything as `chore(release): vX.Y.Z` and push `main`, with that commit as the
+     generated files, runs `scripts/release-extra.sh X.Y.Z` if the plugin has one (which may
+     need network access, e.g. for `npm ci`), and regenerates `CHANGELOG.md`.
+  2. Commit everything (including what the extra step rebuilt) as `chore(release): vX.Y.Z` and push `main`, with that commit as the
      newest one of the push.
 - **From GitHub**: Actions > release > Run workflow, with `bump` (patch, minor or major) or an
   exact `version`. The workflow runs `scripts/release.sh` and pushes the release commit itself.
@@ -472,12 +472,21 @@ Tags must be `vX.Y.Z` (the marketplace ignores other forms).
 
 `scripts/release-extra.sh` is the plugin's own (not a template file, so the drift script leaves
 it alone): add it when a release must also rebuild something that holds the version, such as a
-bundled server. `release.sh` runs it with `bash` from the repo root, after the generator and
-before the changelog; a non-zero exit stops the release. On a manual run it runs in the release
-workflow's `plan` job: Node 22 and npm are there, the token is read-only and nothing is installed
-beforehand (run `npm ci` yourself if the step needs dependencies; `node_modules/` must be
-git-ignored, since every other change it leaves becomes part of the release commit). It must not
-touch `.github/`.
+bundled server. `release.sh` runs it as `bash scripts/release-extra.sh X.Y.Z` from the repo root,
+after the version is in `plugin.config.json` and the generator has run, and before the changelog.
+Rules for it:
+
+- Start it with `set -euo pipefail`: it runs in its own shell, and only its exit status stops
+  the release.
+- Non-interactive and deterministic: `check` rebuilds what it builds and compares, so the output
+  must not depend on the time, absolute paths or the machine.
+- Leave behind only the intended outputs. Everything else it changes or creates outside
+  git-ignored folders goes into the release commit, so install with `npm ci`, never
+  `npm install` (the lockfile must not change), keep `node_modules/` git-ignored, and never touch
+  `.github/` (the release refuses that).
+- On a manual run it runs in the release workflow's `plan` job: Node 22 and the public npm
+  registry, a read-only token, no secrets, nothing installed beforehand, and a 15-minute limit for
+  the whole job.
 
 ## Checked against superpowers (obra/superpowers v7.0.2, 2026-11-03)
 

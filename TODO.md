@@ -6,13 +6,6 @@ git).
 
 ## Follow-ups from the first build
 
-- [ ] **Plugin-specific release step in `scripts/release.sh`.** It bumps `version` and rebuilds the
-  generated files, but a plugin may have more that depends on the version (subharness's
-  `mcp/dist/server.js` bundle embeds it, so `check` failed on its v0.2.1 release commit from the
-  release workflow, 2026-12-04). Proposal: `release.sh` runs `scripts/release-extra.sh X.Y.Z` when
-  it exists (not a shared file, so each plugin owns it), before the changelog step. Check that the
-  release workflow's `plan` job, which runs `release.sh` under a read-only token, can run it (npm
-  network access), and document the hook in AGENTS.md ("Commits, versions and releases").
 - [ ] Validate `plugin.json` and `mcp.json` against vendored Agent Plugins 1.0 JSON schemas in
   CI (the generator only checks the config today).
 - [ ] Add `agy plugin validate --strict .` (Antigravity) and `hermes plugins validate` to

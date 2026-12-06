@@ -3,8 +3,10 @@
 // workflows in ci.repo; see AGENTS.md. These files are never in FIXED_OUTPUTS: removing `npm`
 // leaves them on disk (a plugin that stops publishing deletes them by hand).
 
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { serverJsonOf } from './types.ts';
 import type { Config, NpmPackage } from './types.ts';
 
@@ -107,4 +109,66 @@ export function npmCallers(root: string, c: Config, errors: string[]): Map<strin
   out.set(NPM_CALLER_PATHS.publish, fill(NPM_PUBLISH_CALLER, 'npm-publish', publish.join('')));
   if (registry.length) out.set(NPM_CALLER_PATHS.registry, fill(MCP_REGISTRY_CALLER, 'mcp-registry', registry.join('')));
   return out;
+}
+
+type Json = Record<string, unknown>;
+
+function readJson(file: string): Json | undefined {
+  try {
+    return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Json) : undefined;
+  } catch { return undefined; }
+}
+
+// Version and hand-written-file problems of the npm entries (run only under --check: release.sh
+// builds in write mode before the sync). Messages that a sync fixes end with the command.
+export function npmProblems(root: string, c: Config): string[] {
+  const out: string[] = [];
+  const fix = `: run node scripts/npm.ts sync ${c.version}`;
+  for (const p of c.npm ?? []) {
+    const pkg = readJson(join(root, p.dir, 'package.json'));
+    if (!pkg) continue; // plan() reports a missing package.json
+    if (pkg.version !== c.version) out.push(`npm: ${p.dir}/package.json version ${JSON.stringify(pkg.version)} != config version "${c.version}"${fix}`);
+    if (!p.registry) continue;
+    if (pkg.mcpName !== p.registry) out.push(`npm: ${p.dir}/package.json mcpName ${JSON.stringify(pkg.mcpName)} != registry "${p.registry}"`);
+    const sjPath = serverJsonOf(p);
+    const sj = readJson(join(root, sjPath));
+    if (!sj) { out.push(`npm: ${sjPath} is missing`); continue; }
+    if (sj.name !== p.registry) out.push(`npm: ${sjPath} name ${JSON.stringify(sj.name)} != registry "${p.registry}"`);
+    if (sj.version !== c.version) out.push(`npm: ${sjPath} version ${JSON.stringify(sj.version)} != config version "${c.version}"${fix}`);
+    const pkgs = Array.isArray(sj.packages) ? (sj.packages as Json[]) : [];
+    pkgs.forEach((e, i) => {
+      if (e?.version !== c.version) out.push(`npm: ${sjPath} packages[${i}].version ${JSON.stringify(e?.version)} != config version "${c.version}"${fix}`);
+    });
+    if (pkgs[0]?.identifier !== pkg.name) out.push(`npm: ${sjPath} packages[0].identifier ${JSON.stringify(pkgs[0]?.identifier)} != package name ${JSON.stringify(pkg.name)}`);
+    const sub = (sj.repository as Json | undefined)?.subfolder;
+    if (sub !== p.dir) out.push(`npm: ${sjPath} repository.subfolder ${JSON.stringify(sub)} != ${JSON.stringify(p.dir)}`);
+  }
+  return out;
+}
+
+// Sets every entry's package version (npm version, so the lockfile follows) and, with a registry,
+// the version fields of its server file.
+export function syncNpmVersions(root: string, c: Config, version: string): void {
+  for (const p of c.npm ?? []) {
+    execFileSync('npm', ['version', version, '--no-git-tag-version', '--allow-same-version'],
+      { cwd: join(root, p.dir), stdio: ['ignore', 'ignore', 'inherit'] });
+    if (!p.registry) continue;
+    const file = join(root, serverJsonOf(p));
+    const sj = readJson(file);
+    if (!sj) throw new Error(`${serverJsonOf(p)} is missing or not JSON`);
+    sj.version = version;
+    if (Array.isArray(sj.packages)) for (const e of sj.packages as Json[]) e.version = version;
+    writeFileSync(file, `${JSON.stringify(sj, null, 2)}\n`);
+  }
+}
+
+// node scripts/npm.ts sync X.Y.Z   (from the repo root; release.sh calls it)
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [cmd, version] = process.argv.slice(2);
+  if (cmd !== 'sync' || !/^\d+\.\d+\.\d+$/.test(version ?? '')) {
+    console.error('usage: node scripts/npm.ts sync X.Y.Z');
+    process.exit(2);
+  }
+  const c = JSON.parse(readFileSync('plugin.config.json', 'utf8')) as Config;
+  if (c.npm) syncNpmVersions(process.cwd(), c, version);
 }

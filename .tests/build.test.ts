@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { diff, merge, plan, write } from '../scripts/generate.ts';
+import { spawnSync } from 'node:child_process';
+import { npmProblems, syncNpmVersions } from '../scripts/npm.ts';
 import { parseFrontmatter } from '../scripts/frontmatter.ts';
 import { HARNESSES, nameProblem, repoNameOf } from '../scripts/types.ts';
 
@@ -815,4 +817,97 @@ test('no npm-relay.yml is ever written', () => {
   const root = npmFixture([{ dir: 'mcp', registry: 'io.github.me/demo' }]);
   write(root, plan(root));
   assert.equal(existsSync(join(root, `${WF}/npm-relay.yml`)), false);
+});
+
+// npm version checks (--check only) and the release version sync.
+const REG = 'io.github.me/demo';
+const SJ = (over: Record<string, unknown> = {}) => ({
+  name: REG, version: '1.2.3', repository: { url: 'https://github.com/me/demo-plugin', source: 'github', subfolder: 'mcp' },
+  packages: [{ registryType: 'npm', identifier: 'demo-mcp', version: '1.2.3' }], ...over,
+});
+function syncFixture(pkg: Record<string, unknown> = {}, sj: unknown = SJ()): string {
+  const root = npmFixture([{ dir: 'mcp', registry: REG }], { mcp: { name: 'demo-mcp', version: '1.2.3', mcpName: REG, ...pkg } });
+  if (sj !== null) put(root, 'server.json', JSON.stringify(sj));
+  return root;
+}
+const FIX = ': run node scripts/npm.ts sync 1.2.3';
+
+test('npmProblems is empty when everything matches, and without an npm block', () => {
+  assert.deepEqual(npmProblems(syncFixture(), config({ npm: [{ dir: 'mcp', registry: REG }] }) as never), []);
+  assert.deepEqual(npmProblems(fixture(), config() as never), []);
+});
+
+const problems = (root: string) => npmProblems(root, read(root, 'plugin.config.json'));
+
+test('npmProblems: package version differs', () => {
+  assert.deepEqual(problems(syncFixture({ version: '1.0.0' })),
+    [`npm: mcp/package.json version "1.0.0" != config version "1.2.3"${FIX}`]);
+});
+
+test('npmProblems: mcpName differs', () => {
+  assert.deepEqual(problems(syncFixture({ mcpName: 'io.github.me/other' })),
+    [`npm: mcp/package.json mcpName "io.github.me/other" != registry "${REG}"`]);
+});
+
+test('npmProblems: serverJson file is missing', () => {
+  assert.deepEqual(problems(syncFixture({}, null)), ['npm: server.json is missing']);
+});
+
+test('npmProblems: server.json name differs', () => {
+  assert.deepEqual(problems(syncFixture({}, SJ({ name: 'io.github.me/x' }))),
+    [`npm: server.json name "io.github.me/x" != registry "${REG}"`]);
+});
+
+test('npmProblems: any server.json version differs', () => {
+  const sj = SJ({ version: '1.0.0', packages: [{ identifier: 'demo-mcp', version: '1.1.0' }, { identifier: 'z', version: '0.0.1' }] });
+  assert.deepEqual(problems(syncFixture({}, sj)), [
+    `npm: server.json version "1.0.0" != config version "1.2.3"${FIX}`,
+    `npm: server.json packages[0].version "1.1.0" != config version "1.2.3"${FIX}`,
+    `npm: server.json packages[1].version "0.0.1" != config version "1.2.3"${FIX}`,
+  ]);
+});
+
+test('npmProblems: packages[0].identifier differs', () => {
+  assert.deepEqual(problems(syncFixture({}, SJ({ packages: [{ identifier: 'other', version: '1.2.3' }] }))),
+    ['npm: server.json packages[0].identifier "other" != package name "demo-mcp"']);
+});
+
+test('npmProblems: repository.subfolder differs', () => {
+  assert.deepEqual(problems(syncFixture({}, SJ({ repository: { subfolder: 'x' } }))),
+    ['npm: server.json repository.subfolder "x" != "mcp"']);
+});
+
+test('npmProblems: entry without registry only checks the package version', () => {
+  const root = npmFixture([{ dir: 'mcp' }], { mcp: { name: 'demo-mcp', version: '0.0.1' } });
+  assert.deepEqual(problems(root), [`npm: mcp/package.json version "0.0.1" != config version "1.2.3"${FIX}`]);
+});
+
+test('syncNpmVersions sets the package version (and lockfile) and every server.json version', () => {
+  const root = syncFixture({ version: '1.0.0' }, SJ({ version: '1.0.0', packages: [{ identifier: 'demo-mcp', version: '1.0.0' }] }));
+  put(root, 'mcp/package-lock.json', JSON.stringify({ name: 'demo-mcp', version: '1.0.0', lockfileVersion: 3,
+    requires: true, packages: { '': { name: 'demo-mcp', version: '1.0.0' } } }));
+  syncNpmVersions(root, read(root, 'plugin.config.json'), '1.2.3');
+  assert.equal(read(root, 'mcp/package.json').version, '1.2.3');
+  assert.equal(read(root, 'mcp/package-lock.json').version, '1.2.3');
+  assert.equal(read(root, 'mcp/package-lock.json').packages[''].version, '1.2.3');
+  assert.equal(read(root, 'server.json').version, '1.2.3');
+  assert.equal(read(root, 'server.json').packages[0].version, '1.2.3');
+  assert.deepEqual(problems(root), []);
+});
+
+test('write mode does not fail on a version mismatch', () => {
+  const root = syncFixture({ version: '0.0.1' }, SJ({ version: '0.0.1' }));
+  const p = plan(root);
+  assert.deepEqual(p.errors, []);
+  write(root, p);
+  assert.equal(problems(root).length, 2);
+});
+
+test('npm.ts sync: bad version exits 2, no npm block exits 0', () => {
+  const run = (root: string, v: string) => spawnSync(process.execPath, [join(import.meta.dirname, '../scripts/npm.ts'), 'sync', v], { cwd: root, encoding: 'utf8' });
+  assert.equal(run(fixture(), 'nope').status, 2);
+  assert.equal(run(fixture(), '1.2.3').status, 0);
+  const root = syncFixture({ version: '1.0.0' });
+  assert.equal(run(root, '1.2.3').status, 0);
+  assert.equal(read(root, 'mcp/package.json').version, '1.2.3');
 });

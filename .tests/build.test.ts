@@ -645,3 +645,55 @@ test('targets.cursor extras with {data} or {client} are an error', () => {
   assert.match(errors, /targets\.cursor.*\{data\}/);
   assert.match(errors, /targets\.cursor.*\{client\}/);
 });
+
+// npm config block: validation (the generated files come in later tasks).
+function npmErrors(npm: unknown): string[] {
+  return plan(fixture(config({ npm }))).errors
+    .map((e) => e.replace(/^plugin\.config\.json: /, '')).filter((e) => e.startsWith('npm'));
+}
+
+test('npm must be a non-empty array', () => {
+  assert.deepEqual(npmErrors([]), ['npm must be a non-empty array']);
+  assert.deepEqual(npmErrors({ dir: 'mcp' }), ['npm must be a non-empty array']);
+});
+
+test('npm[].dir is required, relative, without ".." and not "."', () => {
+  assert.deepEqual(npmErrors([{}]), ['npm[0].dir must be a relative folder without ".."']);
+  assert.deepEqual(npmErrors([{ dir: '/abs' }]), ['npm[0].dir must be a relative folder without ".."']);
+  assert.deepEqual(npmErrors([{ dir: '../x' }]), ['npm[0].dir must be a relative folder without ".."']);
+  assert.deepEqual(npmErrors([{ dir: '.' }]), ['npm[0].dir "." (the root-package role) is not supported yet']);
+});
+
+test('npm[].registry must look like io.github.<owner>/<name>', () => {
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'nonsense' }]),
+    ['npm[0].registry must look like io.github.<owner>/<name>']);
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'io.github.me/demo' }]), []);
+});
+
+test('npm[].checkScript must be a non-empty string', () => {
+  assert.deepEqual(npmErrors([{ dir: 'mcp', checkScript: '' }]), ['npm[0].checkScript must be a non-empty string']);
+  assert.deepEqual(npmErrors([{ dir: 'mcp', checkScript: 'node mcp/scripts/bundle.mjs --check' }]), []);
+});
+
+test('npm[].serverJson only with registry, as a relative .json path', () => {
+  assert.deepEqual(npmErrors([{ dir: 'mcp', serverJson: 'a.json' }]), ['npm[0].serverJson needs registry']);
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'o/n', serverJson: '/a.json' }]),
+    ['npm[0].serverJson must be a relative .json path without ".."']);
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'o/n', serverJson: '../a.json' }]),
+    ['npm[0].serverJson must be a relative .json path without ".."']);
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'o/n', serverJson: 'a.txt' }]),
+    ['npm[0].serverJson must be a relative .json path without ".."']);
+});
+
+test('npm repeated dir, registry or server file (after the default) is an error', () => {
+  assert.deepEqual(npmErrors([{ dir: 'mcp' }, { dir: 'mcp' }]), ['npm[1].dir "mcp" repeats npm[0]']);
+  assert.deepEqual(npmErrors([{ dir: 'a', registry: 'o/n' }, { dir: 'b', registry: 'o/n', serverJson: 'b.json' }]),
+    ['npm[1].registry "o/n" repeats npm[0]']);
+  assert.deepEqual(npmErrors([{ dir: 'a', registry: 'o/a' }, { dir: 'b', registry: 'o/b' }]),
+    ['npm[1] server file "server.json" repeats npm[0]']);
+});
+
+test('a valid two-entry npm array passes', () => {
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'io.github.me/demo' },
+    { dir: 'tools/x', registry: 'io.github.me/x', serverJson: 'x.server.json', checkScript: 'true' }]), []);
+});

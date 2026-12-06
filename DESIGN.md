@@ -38,6 +38,7 @@ generator; **opt** = add it when the plugin uses it; **[U]** = not confirmed in 
 | `.muse-plugin/plugin.json` | Muse (off by default) |
 | `skills/index.json` | opencode HTTP skill catalog |
 | `package.json` | always: dev scripts, plus Pi's `pi` key and opencode's `exports` when on |
+| `.github/workflows/npm-publish.yml`, `mcp-registry.yml` | only with an `npm` block; callers that publish its packages to npm and the MCP Registry (never deleted by the generator) |
 | `cliff.toml` | always: git-cliff changelog config (commit link from `repository`, extra `commit_preprocessors` from `changelog`) |
 
 `--check` writes nothing and exits 1 if any output is missing, stale or left over, or the

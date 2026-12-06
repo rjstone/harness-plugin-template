@@ -648,7 +648,15 @@ test('targets.cursor extras with {data} or {client} are an error', () => {
 
 // npm config block: validation (the generated files come in later tasks).
 function npmErrors(npm: unknown): string[] {
-  return plan(fixture(config({ npm }))).errors
+  const root = fixture(config({ npm }));
+  if (Array.isArray(npm)) {
+    for (const e of npm) {
+      if (typeof e?.dir === 'string' && !e.dir.startsWith('/') && !e.dir.includes('..') && e.dir !== '.') {
+        put(root, `${e.dir}/package.json`, JSON.stringify({ name: `pkg-${e.dir.replaceAll('/', '-')}` }));
+      }
+    }
+  }
+  return plan(root).errors
     .map((e) => e.replace(/^plugin\.config\.json: /, '')).filter((e) => e.startsWith('npm'));
 }
 
@@ -696,4 +704,115 @@ test('npm repeated dir, registry or server file (after the default) is an error'
 test('a valid two-entry npm array passes', () => {
   assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'io.github.me/demo' },
     { dir: 'tools/x', registry: 'io.github.me/x', serverJson: 'x.server.json', checkScript: 'true' }]), []);
+});
+
+// npm callers (npm-publish.yml, mcp-registry.yml) and release.yml's npm-publish input.
+const WF = '.github/workflows';
+function npmFixture(npm: unknown, pkgs: Record<string, unknown> = { mcp: { name: 'demo-mcp' } }) {
+  const root = fixture(config({ npm }));
+  for (const [d, j] of Object.entries(pkgs)) put(root, `${d}/package.json`, JSON.stringify(j));
+  return root;
+}
+
+const NPM_PUBLISH_EXPECTED = `# Publishes this plugin's npm packages, staged for the maintainer's 2FA approval. Started by
+# release.yml on a vX.Y.Z tag, or by hand (Run workflow on the tag).
+# Generated from plugin.config.json by scripts/build.ts; don't edit by hand. The steps live in the
+# CI repo named by \`ci.repo\` (reusable workflow, called at \`ci.ref\`); see AGENTS.md.
+name: npm-publish
+on: workflow_dispatch
+permissions: {}
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package-dir: mcp
+            check-script: bundle:check
+    permissions:
+      contents: read
+      id-token: write   # npm trusted publishing (OIDC)
+    uses: rjstone/plugin-marketplace/.github/workflows/plugin-npm-publish.yml@main
+    with:
+      package-dir: \${{ matrix.package-dir }}
+      check-script: \${{ matrix.check-script }}
+      use-token: \${{ vars.USE_TOKEN == '1' }}
+`;
+
+test('no npm block writes no npm callers and release.yml has no npm-publish line', () => {
+  const root = fixture();
+  write(root, plan(root));
+  assert.equal(existsSync(join(root, `${WF}/npm-publish.yml`)), false);
+  assert.equal(existsSync(join(root, `${WF}/mcp-registry.yml`)), false);
+  assert.ok(!readFileSync(join(root, `${WF}/release.yml`), 'utf8').includes('npm-publish'));
+});
+
+test('one entry writes npm-publish.yml as pinned', () => {
+  const root = npmFixture([{ dir: 'mcp', checkScript: 'bundle:check' }]);
+  const p = plan(root);
+  assert.deepEqual(p.errors, []);
+  assert.equal(p.files.get(`${WF}/npm-publish.yml`), NPM_PUBLISH_EXPECTED);
+  assert.equal(p.files.has(`${WF}/mcp-registry.yml`), false);
+});
+
+test('check-script lines appear only for entries that set one', () => {
+  const root = npmFixture([{ dir: 'mcp' }, { dir: 'b', checkScript: 'x' }], { mcp: { name: 'a' }, b: { name: 'b' } });
+  const t = plan(root).files.get(`${WF}/npm-publish.yml`) as string;
+  assert.match(t, /- package-dir: mcp\n          - package-dir: b\n            check-script: x\n/);
+  assert.equal(t.match(/check-script: x/g)?.length, 1);
+});
+
+test('registry entries write mcp-registry.yml with one item each, others none', () => {
+  const root = npmFixture([
+    { dir: 'mcp', registry: 'io.github.me/demo' },
+    { dir: 'b', registry: 'io.github.me/b', serverJson: 'b.server.json' },
+    { dir: 'c' },
+  ], { mcp: { name: 'demo-mcp' }, b: { name: '@me/b' }, c: { name: 'c' } });
+  const p = plan(root);
+  assert.deepEqual(p.errors, []);
+  const t = p.files.get(`${WF}/mcp-registry.yml`) as string;
+  assert.match(t, /^name: mcp-registry\non:\n  schedule:\n    - cron: "17 \*\/6 \* \* \*"\n  workflow_dispatch:\npermissions: \{\}\n/m);
+  assert.match(t, /^    uses: rjstone\/plugin-marketplace\/\.github\/workflows\/plugin-mcp-registry\.yml@main$/m);
+  assert.match(t, /- mcp-name: io\.github\.me\/demo\n            npm-package: demo-mcp\n            package-dir: mcp\n            server-json: server\.json\n/);
+  assert.match(t, /- mcp-name: io\.github\.me\/b\n            npm-package: "@me\/b"\n            package-dir: b\n            server-json: b\.server\.json\n/);
+  assert.equal(t.match(/mcp-name:/g)?.length, 2 + 1 /* with: line */);
+  assert.ok(!t.includes('package-dir: c'));
+  assert.ok(!t.includes('secrets'));
+  assert.ok((p.files.get(`${WF}/npm-publish.yml`) as string).includes('package-dir: c'));
+});
+
+test('release.yml passes npm-publish: true when npm is set', () => {
+  const root = npmFixture([{ dir: 'mcp' }]);
+  const t = plan(root).files.get(`${WF}/release.yml`) as string;
+  assert.match(t, /^      client-id: .*\n      npm-publish: true\n    secrets:\n/m);
+});
+
+test('missing <dir>/package.json is an error naming it', () => {
+  const root = fixture(config({ npm: [{ dir: 'mcp' }] }));
+  assert.deepEqual(plan(root).errors, ['npm: mcp/package.json is missing or has no name']);
+  put(root, 'mcp/package.json', '{"version":"1"}');
+  assert.deepEqual(plan(root).errors, ['npm: mcp/package.json is missing or has no name']);
+});
+
+test('two dirs with the same package name is an error', () => {
+  const root = npmFixture([{ dir: 'a' }, { dir: 'b' }], { a: { name: 'same' }, b: { name: 'same' } });
+  assert.deepEqual(plan(root).errors, ['npm: package name "same" is used by npm[0] and npm[1]']);
+});
+
+test('removing npm leaves existing callers on disk and --check reports no leftover', () => {
+  const root = npmFixture([{ dir: 'mcp', registry: 'io.github.me/demo' }]);
+  write(root, plan(root));
+  assert.ok(existsSync(join(root, `${WF}/npm-publish.yml`)));
+  put(root, 'plugin.config.json', JSON.stringify(config()));
+  const p = plan(root);
+  assert.deepEqual(diff(root, p).leftover, []);
+  write(root, p);
+  assert.ok(existsSync(join(root, `${WF}/npm-publish.yml`)));
+  assert.ok(existsSync(join(root, `${WF}/mcp-registry.yml`)));
+});
+
+test('no npm-relay.yml is ever written', () => {
+  const root = npmFixture([{ dir: 'mcp', registry: 'io.github.me/demo' }]);
+  write(root, plan(root));
+  assert.equal(existsSync(join(root, `${WF}/npm-relay.yml`)), false);
 });

@@ -83,8 +83,8 @@ Read `ci/README.md`, `ci/tests/lib.sh`, `ci/tests/test-release.sh` and `.github/
 - [ ] **Step 2:** `bash ci/tests/run.sh` - expect FAIL.
 - [ ] **Step 3:** Move the two `run:` bodies from subharness `mcp-registry.yml` into the scripts verbatim, replacing literals with the env inputs.
 - [ ] **Step 4:** `bash ci/tests/run.sh` - expect PASS.
-- [ ] **Step 5: Workflow.** Same two jobs as subharness (`check` with `permissions: {}` plus the fetch step; `publish` with contents: read, id-token: write, checkout of tag `v<version>`, cosign, verified `mcp-publisher`, `mcp-registry-prepare.sh`, `./mcp-publisher validate <server-json>`, `login github-oidc`, `publish <server-json>`). Concurrency `mcp-registry-${{ inputs.mcp-name }}`. Check how `mcp-publisher publish` takes a file path (`--help` of v1.8.21); if it only reads `./server.json`, copy the file there first.
-- [ ] **Step 6:** Lists and counts as in Task 2 Step 6; same commands - expect PASS.
+- [ ] **Step 5: Workflow.** Same two jobs as subharness (`check` with `permissions: {}` plus the fetch step; `publish` with contents: read, id-token: write, checkout of tag `v<version>`, cosign, verified `mcp-publisher`, `mcp-registry-prepare.sh`, `./mcp-publisher validate <server-json>`, `login github-oidc`, `./mcp-publisher publish "$SERVER_JSON"`). Concurrency `mcp-registry-${{ inputs.mcp-name }}`. Both commands take the file as their first argument, so no copy step (checked 2026-12-06 in v1.8.21: usage `mcp-publisher publish [server.json]`, `cmd/publisher/main.go:136`; `commands/publish.go:18-20` and `commands/validate.go:117-133` read the first non-flag argument as the file, default `server.json`). The input reaches both calls through `env: SERVER_JSON`.
+- [ ] **Step 6:** Lists and counts as in Task 2 Step 6. Structural case in `test-workflows.sh`: `registry publish passes "$SERVER_JSON" to both validate and publish`. Same commands - expect PASS.
 - [ ] **Step 7:** `ci/README.md`: caller example and inputs.
 - [ ] **Step 8:** Commit `feat(ci): reusable MCP Registry workflow`.
 

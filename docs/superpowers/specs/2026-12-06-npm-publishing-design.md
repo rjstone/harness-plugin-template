@@ -22,7 +22,7 @@ or Pi plugin) tries it end to end.
 
 ## Goals
 
-- One config block describes a plugin's npm package; the generator writes only the workflow callers
+- One config block describes a plugin's npm packages (one or more); the generator writes only the workflow callers
   it needs.
 - The logic lives once, in reusable workflows in the CI repo (`ci.repo`, `rjstone/plugin-marketplace`),
   called by thin generated callers, like `check.yml` and `release.yml` today (the user picked this,
@@ -34,7 +34,6 @@ or Pi plugin) tries it end to end.
 ## Non-goals
 
 - The root-package role (opencode plugin, Pi package, a CLI at the root). Not built, not tested.
-- More than one npm package per plugin. The config is a single object; an array can come later.
 - Registries other than npm and the MCP Registry (e.g. PyPI for docshelf's Python server).
 - The other saved-up template changes (the `maintenance` branch pattern, the README / REFERENCE.md
   split, the Cursor inline-MCP fix). Separate, smaller changes.
@@ -81,21 +80,27 @@ or Pi plugin) tries it end to end.
 
 ### Config
 
-New optional block in `plugin.config.json` (type `NpmConfig` in `scripts/types.ts`):
+New optional block in `plugin.config.json`: an array of packages (type `NpmPackage[]` in
+`scripts/types.ts`; the user, 2026-12-06: an array from the start, since a plugin may ship several
+MCP server packages and changing an object to an array later breaks every plugin's config):
 
 ```json
-"npm": {
-  "dir": "mcp",
-  "registry": "io.github.rjstone/subharness",
-  "checkScript": "bundle:check"
-}
+"npm": [
+  { "dir": "mcp", "registry": "io.github.rjstone/subharness", "checkScript": "bundle:check" },
+  { "dir": "mcp-other" }
+]
 ```
+
+Each entry:
 
 - `dir` (required): folder of the package, relative to the repo root. Only a subfolder is supported
   now; the generator rejects `"."` with "the root-package role is not supported yet" (so the value
   is reserved, not misread).
-- `registry` (optional): the MCP Registry name. Present = write the registry caller and check
-  `server.json`.
+- `registry` (optional): the MCP Registry name. Present = the entry is listed in the registry
+  caller and its `server.json` is checked.
+- `serverJson` (optional, only with `registry`): path of that entry's registry file, relative to
+  the repo root; default `server.json`. A second registry entry must set it (e.g.
+  `mcp-other/server.json`, or `server-other.json` to keep it out of the package).
 - `checkScript` (optional): an npm script in the package that the verify job runs after
   `npm ci --ignore-scripts` (subharness: `bundle:check`). Omitted = none.
 - Contract (my call): the published contents are what is committed in `dir`; the publish job runs
@@ -104,6 +109,14 @@ New optional block in `plugin.config.json` (type `NpmConfig` in `scripts/types.t
   may need it).
 - The npm package name is read from `<dir>/package.json` at generate time; it is not repeated in
   the config.
+
+Across entries, the generator rejects: an empty array, a repeated `dir`, a repeated npm package
+name, a repeated `registry`, and two registry entries with the same `serverJson`. Every package
+gets the plugin's version (one release publishes all of them).
+
+opencode and Pi together are **one** package, not two: the generated root `package.json` carries
+both the `exports` map and the `pi` key (superpowers ships the same way). So the root-package role
+will be at most one entry with `dir: "."`.
 
 No `role` field yet: there is one role. The root-package role will most likely be `dir: "."`
 plus whatever that trial shows it needs.
@@ -117,7 +130,7 @@ plus whatever that trial shows it needs.
   (boolean; the caller passes `${{ vars.USE_TOKEN == '1' }}`). The publish job keeps
   `environment: npm` and reads `secrets.NPM_TOKEN` there. Generated README and LICENSE as today.
 - `plugin-mcp-registry.yml`: today's `check` and `publish` jobs. Inputs `mcp-name`, `npm-package`,
-  `package-dir`, `publisher-version` (default `v1.8.21`). All of PR #9's checks kept verbatim except
+  `package-dir`, `server-json` (default `server.json`), `publisher-version` (default `v1.8.21`). All of PR #9's checks kept verbatim except
   that names and paths come from inputs.
 - `ci/npm-readme.mjs` (shared script, fetched from `job.workflow_repository` at `job.workflow_sha`
   like the release scripts, so the publish job runs no script from the plugin repo while holding
@@ -134,14 +147,19 @@ callers ("Generated from plugin.config.json ... don't edit by hand"):
 
 - `.github/workflows/npm-relay.yml`: `on: workflow_run: workflows: [release]`; calls
   `plugin-npm-relay.yml`.
-- `.github/workflows/npm-publish.yml`: `on: workflow_dispatch`; job grants `contents: read`,
-  `id-token: write`; calls `plugin-npm-publish.yml` with `package-dir`, `check-script`,
-  `use-token`. File name fixed (trusted publisher).
-- `.github/workflows/mcp-registry.yml` (only with `registry`): `schedule: "17 */6 * * *"` and
-  `workflow_dispatch`; job grants `contents: read`, `id-token: write` (registry OIDC login; a called
+- `.github/workflows/npm-publish.yml`: `on: workflow_dispatch`; one job with a static
+  `strategy.matrix.include` (one item per entry, written by the generator) and `fail-fast: false`,
+  so one package's failure doesn't cancel the others and "Re-run failed jobs" retries only it;
+  grants `contents: read`, `id-token: write`; calls `plugin-npm-publish.yml` with `package-dir`,
+  `check-script`, `use-token`. File name fixed (trusted publisher): every package's trusted
+  publisher on npmjs.com names this file and environment `npm`. The reusable workflow's
+  concurrency group includes the package dir.
+- `.github/workflows/mcp-registry.yml` (only when some entry has `registry`):
+  `schedule: "17 */6 * * *"` and `workflow_dispatch`; a static matrix over the registry entries,
+  `fail-fast: false`; grants `contents: read`, `id-token: write` (registry OIDC login; a called
   workflow can only narrow permissions); calls `plugin-mcp-registry.yml` with `mcp-name`,
-  `npm-package` (read from `<dir>/package.json`), `package-dir`. `server.json` is always at the repo
-  root (my call; no input for its path).
+  `npm-package` (read from `<dir>/package.json`), `package-dir`, `server-json`. Concurrency group
+  per `mcp-name`.
 
 Like `notify-marketplace.yml` (my call, following that precedent), these callers are written while
 their config is set and never deleted by the generator, so a hand-kept copy is never lost. They
@@ -150,17 +168,18 @@ stay out of `FIXED_OUTPUTS` / `ownedOnDisk()`. AGENTS.md says to delete them by 
 
 ### Version sync and checks (template-shared)
 
-- `scripts/release.sh`: after the generator and before `release-extra.sh`, when `npm` is set:
+- `scripts/release.sh`: after the generator and before `release-extra.sh`, for each entry:
   `npm version X.Y.Z --no-git-tag-version --allow-same-version` in `<dir>` (updates the lockfile),
-  and with `registry`, set `.version` and `.packages[].version` in `server.json`.
+  and with `registry`, set `.version` and `.packages[].version` in its `serverJson`.
 - `scripts/build.ts --check` fails (only under `--check`: `release.sh` runs the generator in write
   mode before the sync, so write mode must not fail on these). Every plugin's `scripts/ci.sh` starts
   with the template's three checks, including `node scripts/build.ts --check`, and `check.yml`
   runs `ci.sh`. It fails, with the fix command,
-  when: `<dir>/package.json` version != config version; with `registry`: `<dir>/package.json`
-  `mcpName` != `registry`, `server.json` `name` != `registry`, any `server.json` version != config
-  version, `packages[0].identifier` != the package name, or `repository.subfolder` != `dir`.
-- `server.json` stays hand-written (its environment variables and descriptions are the plugin's
+  when, for any entry: `<dir>/package.json` version != config version; with `registry`:
+  `<dir>/package.json` `mcpName` != `registry`, the `serverJson` file is missing, its `name` !=
+  `registry`, any of its versions != config version, `packages[0].identifier` != the package name,
+  or `repository.subfolder` != `dir`.
+- `server.json` files stay hand-written (its environment variables and descriptions are the plugin's
   own); the generator checks it, never writes it.
 - `release-extra.sh` stays the plugin's own hook for package-specific steps (subharness: `npm ci`
   and the bundle rebuild).
@@ -212,7 +231,8 @@ stay out of `FIXED_OUTPUTS` / `ownedOnDisk()`. AGENTS.md says to delete them by 
 
 ## Calls I made (not discussed with the user)
 
-- Config field names (`dir`, `registry`, `checkScript`) and a single object rather than an array.
+- Config field names (`dir`, `registry`, `checkScript`, `serverJson`). (The array is the user's
+  decision.)
 - `"."` rejected explicitly rather than silently half-working.
 - `server.json` checked, not generated.
 - Version sync in `release.sh` + check in `build.ts --check` (moved out of subharness's scripts).
@@ -220,4 +240,6 @@ stay out of `FIXED_OUTPUTS` / `ownedOnDisk()`. AGENTS.md says to delete them by 
 - No v0.3.0 re-publish smoke test; the next real release is the proof.
 - Generated npm callers are never deleted by the generator (the `notify-marketplace.yml` precedent).
 - Publish contents are the committed `dir`; no build at publish time.
-- `server.json` fixed at the repo root.
+- `serverJson` per registry entry, default `server.json` at the root (subharness unchanged).
+- One caller file per job with a static generated matrix (not one caller per package), so every
+  package's trusted publisher names the same `npm-publish.yml`.

@@ -38,7 +38,7 @@ export interface CiConfig {
 export interface NpmPackage {
   dir: string; // package folder, relative to the repo root
   registry?: string; // MCP Registry name, io.github.<owner>/<name>
-  checkScript?: string; // command the check job runs
+  checkScript?: string; // npm script the verify job runs (npm run <name>)
   serverJson?: string; // MCP Registry server file; default server.json
 }
 
@@ -224,7 +224,7 @@ export function validateConfig(raw: unknown): string[] {
         else if (!relOk(e.dir)) errors.push(`npm[${i}].dir must be a relative folder without ".."`);
         else repeat(seen.dir, e.dir as string, i, `.dir "${e.dir}"`);
         if (e.registry !== undefined) {
-          if (typeof e.registry !== 'string' || !/^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/.test(e.registry)) {
+          if (typeof e.registry !== 'string' || !/^io\.github\.[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(e.registry)) {
             errors.push(`npm[${i}].registry must look like io.github.<owner>/<name>`);
           } else repeat(seen.registry, e.registry, i, `.registry "${e.registry}"`);
         }

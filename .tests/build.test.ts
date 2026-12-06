@@ -1,7 +1,7 @@
 // Generator tests: each builds a throwaway plugin folder in the temp directory (no network).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { diff, merge, plan, write } from '../scripts/generate.ts';
@@ -654,7 +654,8 @@ function npmErrors(npm: unknown): string[] {
   if (Array.isArray(npm)) {
     for (const e of npm) {
       if (typeof e?.dir === 'string' && !e.dir.startsWith('/') && !e.dir.includes('..') && e.dir !== '.') {
-        put(root, `${e.dir}/package.json`, JSON.stringify({ name: `pkg-${e.dir.replaceAll('/', '-')}` }));
+        const scripts = typeof e.checkScript === 'string' && e.checkScript !== '' ? { [e.checkScript]: 'true' } : {};
+        put(root, `${e.dir}/package.json`, JSON.stringify({ name: `pkg-${e.dir.replaceAll('/', '-')}`, scripts }));
       }
     }
   }
@@ -682,30 +683,35 @@ test('npm[].registry must look like io.github.<owner>/<name>', () => {
 
 test('npm[].checkScript must be a non-empty string', () => {
   assert.deepEqual(npmErrors([{ dir: 'mcp', checkScript: '' }]), ['npm[0].checkScript must be a non-empty string']);
-  assert.deepEqual(npmErrors([{ dir: 'mcp', checkScript: 'node mcp/scripts/bundle.mjs --check' }]), []);
+  assert.deepEqual(npmErrors([{ dir: 'mcp', checkScript: 'bundle:check' }]), []);
+});
+
+test('npm[].registry must be under io.github.<owner>/', () => {
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'example.com/demo' }]), ['npm[0].registry must look like io.github.<owner>/<name>']);
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'o/n' }]), ['npm[0].registry must look like io.github.<owner>/<name>']);
 });
 
 test('npm[].serverJson only with registry, as a relative .json path', () => {
   assert.deepEqual(npmErrors([{ dir: 'mcp', serverJson: 'a.json' }]), ['npm[0].serverJson needs registry']);
-  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'o/n', serverJson: '/a.json' }]),
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'io.github.o/n', serverJson: '/a.json' }]),
     ['npm[0].serverJson must be a relative .json path without ".."']);
-  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'o/n', serverJson: '../a.json' }]),
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'io.github.o/n', serverJson: '../a.json' }]),
     ['npm[0].serverJson must be a relative .json path without ".."']);
-  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'o/n', serverJson: 'a.txt' }]),
+  assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'io.github.o/n', serverJson: 'a.txt' }]),
     ['npm[0].serverJson must be a relative .json path without ".."']);
 });
 
 test('npm repeated dir, registry or server file (after the default) is an error', () => {
   assert.deepEqual(npmErrors([{ dir: 'mcp' }, { dir: 'mcp' }]), ['npm[1].dir "mcp" repeats npm[0]']);
-  assert.deepEqual(npmErrors([{ dir: 'a', registry: 'o/n' }, { dir: 'b', registry: 'o/n', serverJson: 'b.json' }]),
-    ['npm[1].registry "o/n" repeats npm[0]']);
-  assert.deepEqual(npmErrors([{ dir: 'a', registry: 'o/a' }, { dir: 'b', registry: 'o/b' }]),
+  assert.deepEqual(npmErrors([{ dir: 'a', registry: 'io.github.o/n' }, { dir: 'b', registry: 'io.github.o/n', serverJson: 'b.json' }]),
+    ['npm[1].registry "io.github.o/n" repeats npm[0]']);
+  assert.deepEqual(npmErrors([{ dir: 'a', registry: 'io.github.o/a' }, { dir: 'b', registry: 'io.github.o/b' }]),
     ['npm[1] server file "server.json" repeats npm[0]']);
 });
 
 test('a valid two-entry npm array passes', () => {
   assert.deepEqual(npmErrors([{ dir: 'mcp', registry: 'io.github.me/demo' },
-    { dir: 'tools/x', registry: 'io.github.me/x', serverJson: 'x.server.json', checkScript: 'true' }]), []);
+    { dir: 'tools/x', registry: 'io.github.me/x', serverJson: 'x.server.json', checkScript: 'verify' }]), []);
 });
 
 // npm callers (npm-publish.yml, mcp-registry.yml) and release.yml's npm-publish input.
@@ -750,7 +756,7 @@ test('no npm block writes no npm callers and release.yml has no npm-publish line
 });
 
 test('one entry writes npm-publish.yml as pinned', () => {
-  const root = npmFixture([{ dir: 'mcp', checkScript: 'bundle:check' }]);
+  const root = npmFixture([{ dir: 'mcp', checkScript: 'bundle:check' }], { mcp: { name: 'demo-mcp', scripts: { 'bundle:check': 'x' } } });
   const p = plan(root);
   assert.deepEqual(p.errors, []);
   assert.equal(p.files.get(`${WF}/npm-publish.yml`), NPM_PUBLISH_EXPECTED);
@@ -758,10 +764,26 @@ test('one entry writes npm-publish.yml as pinned', () => {
 });
 
 test('check-script lines appear only for entries that set one', () => {
-  const root = npmFixture([{ dir: 'mcp' }, { dir: 'b', checkScript: 'x' }], { mcp: { name: 'a' }, b: { name: 'b' } });
+  const root = npmFixture([{ dir: 'mcp' }, { dir: 'b', checkScript: 'x' }], { mcp: { name: 'a' }, b: { name: 'b', scripts: { x: 'y' } } });
   const t = plan(root).files.get(`${WF}/npm-publish.yml`) as string;
   assert.match(t, /- package-dir: mcp\n          - package-dir: b\n            check-script: x\n/);
   assert.equal(t.match(/check-script: x/g)?.length, 1);
+});
+
+test('checkScript must name an npm script in the package.json', () => {
+  const root = npmFixture([{ dir: 'mcp', checkScript: 'node x.mjs --check' }], { mcp: { name: 'a', scripts: { build: 'y' } } });
+  assert.deepEqual(plan(root).errors, ['npm[0].checkScript "node x.mjs --check" is not a script in mcp/package.json']);
+  const none = npmFixture([{ dir: 'mcp', checkScript: 'x' }]);
+  assert.deepEqual(plan(none).errors, ['npm[0].checkScript "x" is not a script in mcp/package.json']);
+});
+
+test('YAML-ambiguous scalars are quoted in the callers', () => {
+  const root = npmFixture([{ dir: 'mcp', checkScript: 'true' }, { dir: 'b', checkScript: 'null' }, { dir: 'c', checkScript: '1.10' }],
+    { mcp: { name: 'a', scripts: { true: 'x' } }, b: { name: 'b', scripts: { null: 'x' } }, c: { name: 'c', scripts: { '1.10': 'x' } } });
+  const t = plan(root).files.get(`${WF}/npm-publish.yml`) as string;
+  assert.match(t, /check-script: "true"\n/);
+  assert.match(t, /check-script: "null"\n/);
+  assert.match(t, /check-script: "1\.10"\n/);
 });
 
 test('registry entries write mcp-registry.yml with one item each, others none', () => {
@@ -910,4 +932,19 @@ test('npm.ts sync: bad version exits 2, no npm block exits 0', () => {
   const root = syncFixture({ version: '1.0.0' });
   assert.equal(run(root, '1.2.3').status, 0);
   assert.equal(read(root, 'mcp/package.json').version, '1.2.3');
+});
+
+test('build.ts --check exits 1 and prints an npmProblems message', () => {
+  const root = syncFixture({}, null);
+  write(root, plan(root));
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '../scripts/build.ts'), '--check', '--root', root], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout + r.stderr, /npm: server\.json is missing/);
+});
+
+test('npm.ts runs its CLI when started through a symlink', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'npmlink-'));
+  const link = join(dir, 'npm.ts');
+  symlinkSync(join(import.meta.dirname, '../scripts/npm.ts'), link);
+  assert.equal(spawnSync(process.execPath, [link, 'sync', 'nope'], { cwd: dir, encoding: 'utf8' }).status, 2);
 });

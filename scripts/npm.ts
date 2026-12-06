@@ -4,7 +4,7 @@
 // leaves them on disk (a plugin that stops publishing deletes them by hand).
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serverJsonOf } from './types.ts';
@@ -67,7 +67,9 @@ jobs:
 `;
 
 // A YAML scalar: plain when that is safe, else JSON-quoted (valid YAML).
-const scalar = (s: string) => (/^[A-Za-z0-9_./-][A-Za-z0-9_./:-]*$/.test(s) ? s : JSON.stringify(s));
+// Values YAML would read as bool, null or a number are quoted too.
+const scalar = (s: string) => (/^[A-Za-z0-9_./-][A-Za-z0-9_./:-]*$/.test(s)
+  && !/^(true|false|null|~|yes|no|on|off|y|n|[-+.0-9].*)$/i.test(s) ? s : JSON.stringify(s));
 
 // The package.json "name" of one npm entry; pushes an error and returns undefined without one.
 export function npmPackageName(root: string, p: NpmPackage, errors: string[]): string | undefined {
@@ -99,6 +101,10 @@ export function npmCallers(root: string, c: Config, errors: string[]): Map<strin
       const first = names.get(name);
       if (first !== undefined) errors.push(`npm: package name "${name}" is used by npm[${first}] and npm[${i}]`);
       else names.set(name, i);
+    }
+    if (p.checkScript !== undefined && name !== undefined) {
+      const scripts = (readJson(join(root, p.dir, 'package.json')) as { scripts?: Record<string, unknown> } | undefined)?.scripts;
+      if (typeof scripts?.[p.checkScript] !== 'string') errors.push(`npm[${i}].checkScript "${p.checkScript}" is not a script in ${p.dir}/package.json`);
     }
     publish.push(`          - package-dir: ${scalar(p.dir)}\n${p.checkScript ? `            check-script: ${scalar(p.checkScript)}\n` : ''}`);
     if (p.registry && name !== undefined) {
@@ -163,7 +169,8 @@ export function syncNpmVersions(root: string, c: Config, version: string): void 
 }
 
 // node scripts/npm.ts sync X.Y.Z   (from the repo root; release.sh calls it)
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+const real = (f: string) => { try { return realpathSync(f); } catch { return f; } };
+if (process.argv[1] !== undefined && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
   const [cmd, version] = process.argv.slice(2);
   if (cmd !== 'sync' || !/^\d+\.\d+\.\d+$/.test(version ?? '')) {
     console.error('usage: node scripts/npm.ts sync X.Y.Z');

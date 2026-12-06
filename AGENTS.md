@@ -384,10 +384,11 @@ directory`. The script works with no environment set. In CI it also gets two var
 - `CI_BADGES`: a file the script may append extra badge lines to (see "Badges").
 
 `scripts/ci.sh` is also the release gate (the user, 2026-12-06): every release runs it in the
-shared release workflow's `plan` job, before anything is committed, tagged or published. There it
+shared release workflow's `plan` job, before the workflow commits, tags or publishes anything. There it
 runs on the release tree with a read-only token, no secrets, Node 22, `CI_BASE_SHA` and
 `CI_BADGES` unset, and the whole job has 15 minutes. So the script must work with no
-environment, no network beyond the public npm registry, and nothing installed beforehand.
+environment, and nothing installed beforehand; it should need no network beyond the public npm
+registry.
 
 No validator exists for Codex, Copilot, VS Code, Cursor, Gemini, Qwen, Kiro, Droid, Augment,
 Junie or Devin; `agy plugin validate` (Antigravity) and `hermes plugins validate` exist but aren't
@@ -449,9 +450,9 @@ publishes every entry, all at the plugin's `version`.
 | Field | Rules |
 |---|---|
 | `dir` | required; the package's folder, relative to the repo root, without `..`; unique. `"."` (the root-package role) is reserved and rejected for now; when it comes, opencode and Pi together are one root package (one `package.json` with the `exports` map and the `pi` key), so at most one entry |
-| `registry` | optional MCP Registry name, `io.github.<owner>/<name>`; unique. Present: the entry gets a `mcp-registry.yml` item and its server file is checked |
+| `registry` | optional MCP Registry name, exactly `io.github.<owner>/<name>` (the workflow logs in with `mcp-publisher login github-oidc`, which can publish only under `io.github.<owner>/`); unique. Present: the entry gets a `mcp-registry.yml` item and its server file is checked |
 | `serverJson` | optional, only with `registry`; the registry file's path from the repo root, ending `.json`; default `server.json`. A second `registry` entry must set it, since two entries can't share a file |
-| `checkScript` | optional; an npm script in the package that the verify job runs after `npm ci --ignore-scripts` and before the dry-run pack |
+| `checkScript` | optional; the name of an npm script in the package's `package.json` (an error if it is missing there) that the verify job runs as `npm run <name>`, after `npm ci --ignore-scripts` and before the dry-run pack |
 
 Also an error: an empty array, and two entries whose `package.json` has the same `name`. The
 package name is read from `<dir>/package.json` when the generator runs and is not repeated in the
@@ -469,7 +470,7 @@ config; a missing file or name is an error.
   on the new tag once the GitHub Release exists. There is no relay workflow (the user,
   2026-12-06).
 
-Both callers keep these file names and use the environment name `npm`: npm's trusted publisher
+Both callers keep these file names. `npm-publish.yml` also uses the environment name `npm` (`mcp-registry.yml` has no environment): npm's trusted publisher
 checks the calling workflow's file name and the environment. Neither caller ever passes
 `secrets:` or `secrets: inherit`; `NPM_TOKEN` lives only in the `npm` environment and is read
 only in the reusable publish job. Like `notify-marketplace.yml`, they are never deleted by the
@@ -512,6 +513,9 @@ Each release then waits as a staged publish until the maintainer approves it wit
 npmjs.com. The `mcp-registry.yml` run lists the version after that, on its next schedule or when
 started by hand. A failed start of `npm-publish.yml` is only a warning in the release run: run
 the workflow by hand on the tag.
+
+GitHub disables a public repo's scheduled workflows after 60 days without repository activity: in
+a quiet repo, re-enable `mcp-registry.yml` (Actions tab) or run it by hand after a release.
 
 ## Staying in step with the template
 
@@ -565,8 +569,8 @@ equals the manifest's and is above the newest tag; `CHANGELOG.md` has a section 
 `MARKETPLACE_APP_CLIENT_ID` and the secret `MARKETPLACE_APP_PRIVATE_KEY` are set in this repo's
 Actions settings, starts `rjstone/plugin-marketplace`'s update job. With an `npm` block it also
 starts `npm-publish.yml` on the tag. Before any of that, the release
-gate runs `scripts/ci.sh` in `plan` (see "Checks"); a failing script stops the release before it
-is committed, tagged or published. A pushed commit that isn't a
+gate runs `scripts/ci.sh` in `plan` (see "Checks"); a failing script stops the workflow before it
+commits, tags or publishes anything. A pushed commit that isn't a
 release commit shows the workflow as skipped. A `vX.Y.Z` tag pushed by hand is still published,
 and refused if it differs from `version` in the manifest. The marketplace's `ci/README.md` has the details.
 

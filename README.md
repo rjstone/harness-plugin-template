@@ -17,6 +17,7 @@ description are kept in one place. CI fails if a generated file is out of date. 
 small workflows, generated from the `ci` block of `plugin.config.json`, that call the shared ones in
 [rjstone/plugin-marketplace](https://github.com/rjstone/plugin-marketplace) (its `ci/` folder), so a
 fix there reaches every plugin.
+A plugin that ships an npm package (an MCP server, say) lists it in the optional `npm` block, which adds the callers that publish it to npm and the MCP Registry (see AGENTS.md).
 
 ## Using the template
 

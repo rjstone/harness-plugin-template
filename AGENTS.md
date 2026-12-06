@@ -127,8 +127,8 @@ the plugin uses it; **doc** = described here only, not in the template.
 ├── plugin.yaml, __init__.py      opt   Hermes native plugin, at the root (its docs name no .hermes-plugin/)
 ├── cline/                        doc   Cline plugin (package.json "cline" key)
 ├── amp/                          doc   Amp plugin module (<name>/index.ts)
-├── scripts/                      core  the generator (build.ts, generate.ts, types.ts, frontmatter.ts),
-│                                       ci.sh (the repo's own checks), release.sh (makes a release's changes)
+├── scripts/                      core  the generator (build.ts, generate.ts, types.ts, frontmatter.ts, npm.ts),
+│                                       ci.sh (the repo's own checks, also the release gate), release.sh (makes a release's changes)
 │                                       release-extra.sh (opt, the plugin's own: more release steps)
 ├── .tests/                       core  build.test.ts (generator tests; node:test, throwaway
 │                                       folders, no network). A dot folder because `claude plugin
@@ -136,11 +136,13 @@ the plugin uses it; **doc** = described here only, not in the template.
 │                                       node_modules, and would fail on the node:test suite
 ├── tests/                        opt   the plugin's own tests, e.g. a mod's `claude plugin test`
 │                                       files (not created empty)
-├── .github/workflows/                  three thin callers of rjstone/plugin-marketplace's reusable workflows (gen, from the `ci` config)
+├── .github/workflows/                  thin callers of rjstone/plugin-marketplace's reusable workflows (gen, from the `ci` and `npm` config)
 │   ├── check.yml                 core  scripts/ci.sh, claude plugin validate, test counts; badges job
 │   ├── release.yml               core  tag, GitHub Release and marketplace notice, from a release commit,
 │   │                                   a manual run or a pushed vX.Y.Z tag
-│   └── notify-marketplace.yml    opt   report a tag to rjstone/plugin-marketplace again, by hand
+│   ├── notify-marketplace.yml    opt   report a tag to rjstone/plugin-marketplace again, by hand
+│   ├── npm-publish.yml           opt   gen, from `npm`: publishes the npm packages (staged), started by release.yml; never deleted by the generator
+│   └── mcp-registry.yml          opt   gen, from `npm`: lists each new version in the MCP Registry (every 6 hours); never deleted by the generator
 ├── AGENTS.md, CLAUDE.md          core  CLAUDE.md is "@AGENTS.md" plus Claude-only notes
 ├── DESIGN.md                     core  quick reference: the generator, and the files each harness looks for
 ├── README.md                     core  ≥ 40 words (Claude directory check); install table
@@ -186,7 +188,8 @@ properties); `tsconfig.json` enforces it with `erasableSyntaxOnly`.
 
 Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatter.ts`
 (SKILL.md and agent frontmatter), `generate.ts` (`plan` computes every file, `diff` compares,
-`write` applies), `build.ts` (command line).
+`write` applies), `npm.ts` (the npm callers, the version checks and `sync`; see "npm packages
+and the MCP Registry"), `build.ts` (command line).
 
 ### `plugin.config.json`
 
@@ -204,6 +207,7 @@ Modules: `types.ts` (config shape, `validateConfig`, `nameProblem`), `frontmatte
 | `category` | e.g. `Developer Tools` | Codex |
 | `harnesses` | one boolean per output group (below) | which files exist |
 | `ci` | **required** `{repo, ref, templateRepo?, fetchDepth?, notifyMarketplace?, pluginTests?}`; `repo`/`templateRepo` are `owner/repo`, `ref` matches `[\w./-]+` | `.github/workflows/check.yml`, `release.yml` and (when `notifyMarketplace`) `notify-marketplace.yml`: the `uses:` lines, `fetch-depth:` (`fetchDepth`, a non-negative integer; 0 = full history), `plugin-tests: true` (`pluginTests`, a boolean; runs `claude plugin test`) and `template-repo:` |
+| `npm` | optional non-empty array of `{dir, registry?, checkScript?, serverJson?}`; see "npm packages and the MCP Registry" | `.github/workflows/npm-publish.yml`, `mcp-registry.yml`, `npm-publish: true` in `release.yml`; `scripts/npm.ts` |
 | `agentPlugins`, `codex`, `claude`, `claudeMarketplace`, `cursor`, `antigravity`, `gemini`, `kimi`, `muse`, `packageJson` | optional objects | deep-merged into that one file (`codex` into `extensions["com.openai"]`); arrays are replaced, not merged |
 | `changelog` | optional `{commitPreprocessors: [{pattern, replace}]}` | `cliff.toml` `commit_preprocessors`, e.g. to give a squash merge that kept GitHub's "Merge pull request" title its conventional title |
 
@@ -379,6 +383,12 @@ directory`. The script works with no environment set. In CI it also gets two var
   `plugin.config.json` and rebuilds.
 - `CI_BADGES`: a file the script may append extra badge lines to (see "Badges").
 
+`scripts/ci.sh` is also the release gate (the user, 2026-12-06): every release runs it in the
+shared release workflow's `plan` job, before anything is committed, tagged or published. There it
+runs on the release tree with a read-only token, no secrets, Node 22, `CI_BASE_SHA` and
+`CI_BADGES` unset, and the whole job has 15 minutes. So the script must work with no
+environment, no network beyond the public npm registry, and nothing installed beforehand.
+
 No validator exists for Codex, Copilot, VS Code, Cursor, Gemini, Qwen, Kiro, Droid, Augment,
 Junie or Devin; `agy plugin validate` (Antigravity) and `hermes plugins validate` exist but aren't
 in `scripts/ci.sh` yet (`TODO.md`).
@@ -416,10 +426,97 @@ same update in every plugin repo, and `main` has the same owner as the callers. 
 actions are pinned to commit SHAs inside the shared CI, and nothing else is in this repo's
 workflows. Pass event values to scripts through `env:`, never by `${{ }}` inside `run:`.
 
+## npm packages and the MCP Registry
+
+A plugin that ships an MCP server (or another package) as an npm package declares it in the
+optional `npm` array of `plugin.config.json`. The generator then writes the workflow callers that
+publish it; the steps themselves live in `rjstone/plugin-marketplace`
+(`plugin-npm-publish.yml`, `plugin-mcp-registry.yml`), whose
+[`ci/README.md`](https://github.com/rjstone/plugin-marketplace/blob/main/ci/README.md) documents
+their inputs, jobs and pinned versions. The template itself has no `npm` block.
+
+```json
+"npm": [
+  { "dir": "mcp", "registry": "io.github.<owner>/<name>", "checkScript": "bundle:check" },
+  { "dir": "mcp-other" }
+]
+```
+
+It is an array from the start because a plugin may ship several packages, and turning an object
+into an array later would break every plugin's config (the user, 2026-12-06). One release
+publishes every entry, all at the plugin's `version`.
+
+| Field | Rules |
+|---|---|
+| `dir` | required; the package's folder, relative to the repo root, without `..`; unique. `"."` (the root-package role) is reserved and rejected for now; when it comes, opencode and Pi together are one root package (one `package.json` with the `exports` map and the `pi` key), so at most one entry |
+| `registry` | optional MCP Registry name, `io.github.<owner>/<name>`; unique. Present: the entry gets a `mcp-registry.yml` item and its server file is checked |
+| `serverJson` | optional, only with `registry`; the registry file's path from the repo root, ending `.json`; default `server.json`. A second `registry` entry must set it, since two entries can't share a file |
+| `checkScript` | optional; an npm script in the package that the verify job runs after `npm ci --ignore-scripts` and before the dry-run pack |
+
+Also an error: an empty array, and two entries whose `package.json` has the same `name`. The
+package name is read from `<dir>/package.json` when the generator runs and is not repeated in the
+config; a missing file or name is an error.
+
+### Generated files
+
+- `.github/workflows/npm-publish.yml`: `on: workflow_dispatch`, one matrix item per entry,
+  calling `plugin-npm-publish.yml` at `ci.ref`.
+- `.github/workflows/mcp-registry.yml`: written only while some entry has a `registry`; runs on
+  a schedule (`17 */6 * * *`) and by hand, one matrix item per such entry. It polls instead of
+  running inside the publish because a staged npm release waits for approval, and the registry
+  accepts a version only once npm serves it.
+- `release.yml` gets `npm-publish: true`, so the shared release workflow starts `npm-publish.yml`
+  on the new tag once the GitHub Release exists. There is no relay workflow (the user,
+  2026-12-06).
+
+Both callers keep these file names and use the environment name `npm`: npm's trusted publisher
+checks the calling workflow's file name and the environment. Neither caller ever passes
+`secrets:` or `secrets: inherit`; `NPM_TOKEN` lives only in the `npm` environment and is read
+only in the reusable publish job. Like `notify-marketplace.yml`, they are never deleted by the
+generator: when an entry goes, or `npm` is removed, delete the files by hand (and the trusted
+publisher on npmjs.com).
+
+### What gets published
+
+The contents are what is committed in `dir` (the user, 2026-12-06): the publish job runs no
+install and no build. A package with a build step commits its output, and `checkScript` must
+prove that output is current (for example a script that rebuilds and compares). The verify job
+runs `npm ci --ignore-scripts`, that script and `npm pack --dry-run`, with no credentials.
+
+### Versions
+
+`node scripts/build.ts --check` (so `scripts/ci.sh`, and the release gate) fails when, for an
+entry, `<dir>/package.json` `version` differs from the config's, or, with `registry`, when
+`mcpName` differs from `registry`, the server file is missing or its `name`, `version`,
+`packages[*].version`, `packages[0].identifier` (the npm name) or `repository.subfolder` (`dir`)
+is wrong. It runs only under `--check`, because `release.sh` builds in write mode before it
+syncs. `node scripts/npm.ts sync X.Y.Z` (called by `release.sh`; run it by hand to fix a
+version message) runs `npm version X.Y.Z --no-git-tag-version --allow-same-version` in each
+`dir`, so the lockfile follows, and sets the versions in each server file. It needs `npm` on the
+`PATH`; the release workflow's `plan` job has it.
+
+### One-time setup, per plugin repo
+
+Details and the reasons are in the marketplace's `ci/README.md` ("npm-publish.yml").
+
+1. Settings > Environments > `npm`: a required wait of 2 minutes and deployment tags limited to
+   `v*.*.*`. The `NPM_TOKEN` secret, if used, lives here and nowhere else.
+2. A package's first publish has no trusted publisher yet: set the repo variable `USE_TOKEN` to
+   `1` and the `npm` environment secret `NPM_TOKEN`, then release.
+3. On npmjs.com, add the trusted publisher for the package: this repo, workflow
+   `npm-publish.yml`, environment `npm`.
+4. Remove the `NPM_TOKEN` secret and `USE_TOKEN` (or set it to `0`); later releases publish by
+   OIDC.
+
+Each release then waits as a staged publish until the maintainer approves it with 2FA on
+npmjs.com. The `mcp-registry.yml` run lists the version after that, on its next schedule or when
+started by hand. A failed start of `npm-publish.yml` is only a warning in the release run: run
+the workflow by hand on the tag.
+
 ## Staying in step with the template
 
 A plugin made from the template keeps some files identical to the template's: the generator
-modules, their test (`.tests/build.test.ts`), `tsconfig.json`, the three workflow callers, `CLAUDE.md`, and this file
+modules, their test (`.tests/build.test.ts`), `tsconfig.json`, the workflow callers, `CLAUDE.md`, and this file
 from the `template-reference` marker to the end. The list and the script that compares them are
 not in the plugin: they live on the template's `maintenance` branch (`scripts/template-files.txt`
 and `scripts/template-drift.sh`).
@@ -452,9 +549,11 @@ and `scripts/template-drift.sh`).
 Releasing `vX.Y.Z`, either way:
 
 - **From a clone** (people and agents; no tag to push):
-  1. `bash scripts/release.sh X.Y.Z`: sets `version` in `plugin.config.json`, rebuilds the
-     generated files, runs `scripts/release-extra.sh X.Y.Z` if the plugin has one (which may
-     need network access, e.g. for `npm ci`), and regenerates `CHANGELOG.md`.
+  1. `bash scripts/release.sh X.Y.Z`, in this order: sets `version` in `plugin.config.json`,
+     rebuilds the generated files, runs `node scripts/npm.ts sync X.Y.Z` (the versions of the
+     `npm` packages; it does nothing without an `npm` block), runs `scripts/release-extra.sh
+     X.Y.Z` if the plugin has one (which may need network access, e.g. for `npm ci`), and
+     regenerates `CHANGELOG.md`.
   2. Commit everything (including what the extra step rebuilt) as `chore(release): vX.Y.Z` and push `main`, with that commit as the
      newest one of the push.
 - **From GitHub**: Actions > release > Run workflow, with `bump` (patch, minor or major) or an
@@ -464,7 +563,10 @@ Releasing `vX.Y.Z`, either way:
 equals the manifest's and is above the newest tag; `CHANGELOG.md` has a section for it), tags it
 `vX.Y.Z`, publishes a GitHub Release with git-cliff's notes and, if the variable
 `MARKETPLACE_APP_CLIENT_ID` and the secret `MARKETPLACE_APP_PRIVATE_KEY` are set in this repo's
-Actions settings, starts `rjstone/plugin-marketplace`'s update job. A pushed commit that isn't a
+Actions settings, starts `rjstone/plugin-marketplace`'s update job. With an `npm` block it also
+starts `npm-publish.yml` on the tag. Before any of that, the release
+gate runs `scripts/ci.sh` in `plan` (see "Checks"); a failing script stops the release before it
+is committed, tagged or published. A pushed commit that isn't a
 release commit shows the workflow as skipped. A `vX.Y.Z` tag pushed by hand is still published,
 and refused if it differs from `version` in the manifest. The marketplace's `ci/README.md` has the details.
 

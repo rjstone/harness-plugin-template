@@ -1,0 +1,206 @@
+# npm publishing and MCP Registry in the template: design
+
+Date: 2026-12-06. Status: draft for the user's review.
+
+## Intent
+
+`subharness-plugin` publishes its MCP server (`mcp/`) to npm and lists it in the official MCP
+Registry with three hand-written workflows (`npm-relay.yml`, `npm-publish.yml`, `mcp-registry.yml`).
+They work (v0.3.0 shipped through them). Fold them into the shared CI and the template so any
+plugin made from the template gets them from a few lines of `plugin.config.json`.
+
+Why now: the user also wants to publish opencode plugins later, and opencode plugins *are* npm
+packages (the root package with an `exports` map, which the generator already writes when
+`harnesses.opencode` is on). Pi packages are similar (`pi` key, `pi-package` keyword). So the npm
+plumbing should not assume "the package is an MCP server in `mcp/`".
+
+Scope decision (the user, 2026-12-06): build only the role that has been tried, the MCP server
+package in a subfolder ("approach A"). Do not build the root-package role (opencode or Pi plugin)
+now, but avoid anything that obviously gets in its way. That role is added when its first plugin
+(likely `custom-compaction`, which is pure behavior and so benefits most from a native opencode
+or Pi plugin) tries it end to end.
+
+## Goals
+
+- One config block describes a plugin's npm package; the generator writes only the workflow callers
+  it needs.
+- The logic lives once, in reusable workflows in the CI repo (`ci.repo`, `rjstone/plugin-marketplace`),
+  called by thin generated callers, like `check.yml` and `release.yml` today (the user picked this,
+  2026-12-06).
+- Version sync (package.json, lockfile, `server.json`) and its CI check move from subharness's own
+  scripts into template-shared code.
+- subharness moves onto the shared version with no change on npmjs.com or in its GitHub settings.
+
+## Non-goals
+
+- The root-package role (opencode plugin, Pi package, a CLI at the root). Not built, not tested.
+- More than one npm package per plugin. The config is a single object; an array can come later.
+- Registries other than npm and the MCP Registry (e.g. PyPI for docshelf's Python server).
+- The other saved-up template changes (the `maintenance` branch pattern, the README / REFERENCE.md
+  split, the Cursor inline-MCP fix). Separate, smaller changes.
+
+## Anti-goals (a failure even if it works)
+
+- Anything that forces deleting and recreating subharness's npm trusted publisher. npm checks the
+  **calling** workflow's file name (`npm-publish.yml`) and the environment (`npm`); both are fixed
+  once created. Callers keep exactly these names.
+- Widening where credentials live: `NPM_TOKEN` stays an environment secret of `npm`, `id-token:
+  write` stays on the publish job only, the verify job stays credential-less.
+- Losing any of the hardening from subharness PR #9 (registry value validation, pre-release skip,
+  pre-release core comparison, tag and mcpName checks).
+
+## Constraints (checked)
+
+- npm docs (docs.npmjs.com/trusted-publishers, read 2026-12-06): with `workflow_call`, validation
+  checks the calling workflow's file name; `id-token: write` must be granted in both the caller and
+  the called workflow. A new trusted publisher must complete a publish within 2 days. The docs do
+  not say a trusted publisher can be set up before a package exists, so the token path for a
+  package's first publish stays.
+- GitHub: a reusable workflow's job that names `environment: npm` gets that environment's
+  protection rules (wait timer, tag rule) and its secrets. Environment secrets cannot be passed
+  from the caller, so `NPM_TOKEN` is read inside the called job.
+- Triggers (`workflow_run`, `schedule`, `workflow_dispatch`) must sit in the caller; reusable
+  workflows only have `workflow_call`.
+- The release workflow tags with `GITHUB_TOKEN`, which starts no workflow, hence the relay.
+- Shared CI scripts are fetched by the reusable workflow from its own repo and commit
+  (`job.workflow_repository`, `job.workflow_sha`), as `plugin-release.yml` does.
+- Actions are pinned to commit SHAs.
+
+## Approaches considered
+
+1. **Reusable workflows in the CI repo, thin generated callers.** Chosen. Same shape as
+   check/release; a fix reaches every plugin at once. Trade-off: publishing depends on the CI repo
+   at `ci.ref` (`main`), which releases already do.
+2. **Full workflows generated into each repo.** Self-contained and auditable, but about 300 lines
+   of YAML in the generator, and every fix needs a template release plus a drift sync per plugin.
+3. **npm publish as a job in `release.yml`, no relay.** Fewer files, but the trusted publisher would
+   have to point at `release.yml` (recreate subharness's) and the main release workflow would hold
+   publish rights.
+
+## Design
+
+### Config
+
+New optional block in `plugin.config.json` (type `NpmConfig` in `scripts/types.ts`):
+
+```json
+"npm": {
+  "dir": "mcp",
+  "registry": "io.github.rjstone/subharness",
+  "checkScript": "bundle:check"
+}
+```
+
+- `dir` (required): folder of the package, relative to the repo root. Only a subfolder is supported
+  now; the generator rejects `"."` with "the root-package role is not supported yet" (so the value
+  is reserved, not misread).
+- `registry` (optional): the MCP Registry name. Present = write the registry caller and check
+  `server.json`.
+- `checkScript` (optional): an npm script in the package that the verify job runs after
+  `npm ci --ignore-scripts` (subharness: `bundle:check`). Omitted = none.
+- The npm package name is read from `<dir>/package.json` at generate time; it is not repeated in
+  the config.
+
+No `role` field yet: there is one role. The root-package role will most likely be `dir: "."`
+plus whatever that trial shows it needs.
+
+### Reusable workflows (CI repo)
+
+- `plugin-npm-relay.yml`: the body of today's relay job. Input: `publish-workflow` (default
+  `npm-publish.yml`). Caller grants `actions: write`, `contents: read`.
+- `plugin-npm-publish.yml`: today's `verify` and `publish` jobs, parameterized:
+  inputs `package-dir`, `check-script`, `npm-version` (default the pinned `11.21.3`), `use-token`
+  (boolean; the caller passes `${{ vars.USE_TOKEN == '1' }}`). The publish job keeps
+  `environment: npm` and reads `secrets.NPM_TOKEN` there. Generated README and LICENSE as today.
+- `plugin-mcp-registry.yml`: today's `check` and `publish` jobs. Inputs `mcp-name`, `npm-package`,
+  `package-dir`, `publisher-version` (default `v1.8.21`). All of PR #9's checks kept verbatim except
+  that names and paths come from inputs.
+- `ci/npm-readme.mjs` (shared script, fetched like the release scripts): today's
+  `mcp/scripts/npm-readme.mjs` with the repo URL and output folder as arguments
+  (`node npm-readme.mjs <repo-url> <package-dir> <tag>`), plus its unit tests in the CI repo.
+- Inputs are passed to shell steps through `env:`, never interpolated into `run:`.
+
+### Generated callers (template generator)
+
+Written by `scripts/generate.ts` only when `npm` is set, with the same header style as the other
+callers ("Generated from plugin.config.json ... don't edit by hand"):
+
+- `.github/workflows/npm-relay.yml`: `on: workflow_run: workflows: [release]`; calls
+  `plugin-npm-relay.yml`.
+- `.github/workflows/npm-publish.yml`: `on: workflow_dispatch`; job grants `contents: read`,
+  `id-token: write`; calls `plugin-npm-publish.yml` with `package-dir`, `check-script`,
+  `use-token`. File name fixed (trusted publisher).
+- `.github/workflows/mcp-registry.yml` (only with `registry`): `schedule: "17 */6 * * *"` and
+  `workflow_dispatch`; calls `plugin-mcp-registry.yml` with `mcp-name`, `npm-package` (read from
+  `<dir>/package.json`), `package-dir`.
+
+When `npm` is removed from the config, the generator stops writing these (and `--check` reports
+the stale files, like other generated files it no longer owns, if it already does that; otherwise
+document deleting them).
+
+### Version sync and checks (template-shared)
+
+- `scripts/release.sh`: after the generator and before `release-extra.sh`, when `npm` is set:
+  `npm version X.Y.Z --no-git-tag-version --allow-same-version` in `<dir>` (updates the lockfile),
+  and with `registry`, set `.version` and `.packages[].version` in `server.json`.
+- `scripts/build.ts --check` (run by `scripts/ci.sh` and `check.yml`) fails, with the fix command,
+  when: `<dir>/package.json` version != config version; with `registry`: `<dir>/package.json`
+  `mcpName` != `registry`, `server.json` `name` != `registry`, any `server.json` version != config
+  version, `packages[0].identifier` != the package name, or `repository.subfolder` != `dir`.
+- `server.json` stays hand-written (its environment variables and descriptions are the plugin's
+  own); the generator checks it, never writes it.
+- `release-extra.sh` stays the plugin's own hook for package-specific steps (subharness: `npm ci`
+  and the bundle rebuild).
+
+### Template docs
+
+- AGENTS.md (template-reference part): an "npm package and MCP Registry" section: the config
+  block, the generated files, the one-time setup (npm environment with a 2-minute wait and tag
+  rule `v*.*.*`, first publish with `USE_TOKEN=1` and an `NPM_TOKEN` environment secret, then the
+  trusted publisher for `npm-publish.yml` + environment `npm`, then remove the token), and the
+  2FA approval of each staged release.
+- README / REFERENCE of the template: a short mention and a link to that section.
+
+### Not getting in the way of the root-package role
+
+- No step assumes `dir != "."` beyond the explicit "not supported yet" error, which is the one
+  place to lift.
+- README and LICENSE generation is a step of its own (a root package already has both).
+- Version sync for a root package will come from the generator (it already writes the root
+  `package.json` with the config version), so `release.sh`'s sync is keyed on "subfolder package".
+
+### Rollout (template-shared files change in the template first)
+
+1. CI repo: the three reusable workflows, `ci/npm-readme.mjs` and tests; its self-test covers
+   them as far as it can without publishing. PR; the user merges.
+2. Template: `types.ts`, `generate.ts`, `build.ts --check`, `release.sh`, `.tests/build.test.ts`
+   (config block on and off, rejection of `"."`, each check failure), AGENTS.md section. The
+   template itself has no `npm` block. PR; the user merges.
+3. subharness: apply the template files with the drift script; add the `npm` block; delete the
+   hand-written workflows (now generated), `mcp/scripts/npm-readme.mjs` and its types and tests,
+   the version checks in `scripts/ci.sh`, and the version lines in `release-extra.sh`. Generated
+   callers keep the names `npm-relay.yml`, `npm-publish.yml`, `mcp-registry.yml`. PR; the user
+   merges.
+4. Verify on subharness after the merge, with the user's go-ahead:
+   - Dispatch `mcp-registry.yml`: the check job reports "in sync" for 0.3.0.
+   - Dispatch `npm-publish.yml` on tag `v0.3.0`: verify passes; publish passes the environment
+     wait and authenticates through OIDC, then npm refuses the existing version. A version refusal
+     (E403 "cannot publish over") proves the caller-name trust works; ENEEDAUTH means it does not.
+   - The real proof is the next release (0.3.1 or later), when the user asks for one.
+
+## Left to the builder
+
+- Exact input names and defaults, and step wording, as long as the behavior above holds.
+- Whether `npm-readme.mjs` keeps its link-rewrite tests in the CI repo's existing test runner or a
+  new one.
+- How `build.ts --check` phrases each error (it must name the fix).
+- Whether the CI repo's self-test can exercise the reusable workflows with a fixture package.
+
+## Calls I made (not discussed with the user)
+
+- Config field names (`dir`, `registry`, `checkScript`) and a single object rather than an array.
+- `"."` rejected explicitly rather than silently half-working.
+- `server.json` checked, not generated.
+- Version sync in `release.sh` + check in `build.ts --check` (moved out of subharness's scripts).
+- `use-token` passed as an input rather than relying on `vars` inside the called workflow.
+- The v0.3.0 re-publish attempt as the OIDC smoke test.

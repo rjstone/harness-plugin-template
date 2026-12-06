@@ -5,7 +5,8 @@ Date: 2026-12-06. Status: draft for the user's review.
 ## Intent
 
 `subharness-plugin` publishes its MCP server (`mcp/`) to npm and lists it in the official MCP
-Registry with three hand-written workflows (`npm-relay.yml`, `npm-publish.yml`, `mcp-registry.yml`).
+Registry with three hand-written workflows (`npm-relay.yml`, `npm-publish.yml`, `mcp-registry.yml`);
+the relay goes away in this design.
 They work (v0.3.0 shipped through them). Fold them into the shared CI and the template so any
 plugin made from the template gets them from a few lines of `plugin.config.json`.
 
@@ -60,7 +61,13 @@ or Pi plugin) tries it end to end.
   from the caller, so `NPM_TOKEN` is read inside the called job.
 - Triggers (`workflow_run`, `schedule`, `workflow_dispatch`) must sit in the caller; reusable
   workflows only have `workflow_call`.
-- The release workflow tags with `GITHUB_TOKEN`, which starts no workflow, hence the relay.
+- Events caused by `GITHUB_TOKEN` start no workflow run, except `workflow_dispatch` and
+  `repository_dispatch` (GitHub docs, "Triggering a workflow from a workflow"). The release
+  workflow tags and creates the GitHub Release with `GITHUB_TOKEN`, so `on: push: tags` or
+  `on: release` never fires. `on: workflow_run` does fire but runs on the default branch, not the
+  tag: the `npm` environment's `v*.*.*` deployment rule would refuse it, and provenance would name
+  `main`. So the publish must be a `workflow_dispatch` on the tag. `plugin-release.yml` already
+  dispatches the caller's `check.yml` this way (caller grants `actions: write`).
 - Shared CI scripts are fetched by the reusable workflow from its own repo and commit
   (`job.workflow_repository`, `job.workflow_sha`), as `plugin-release.yml` does.
 - Actions are pinned to commit SHAs.
@@ -72,7 +79,7 @@ or Pi plugin) tries it end to end.
    at `ci.ref` (`main`), which releases already do.
 2. **Full workflows generated into each repo.** Self-contained and auditable, but about 300 lines
    of YAML in the generator, and every fix needs a template release plus a drift sync per plugin.
-3. **npm publish as a job in `release.yml`, no relay.** Fewer files, but the trusted publisher would
+3. **npm publish as a job in `release.yml`.** Fewer files, but the trusted publisher would
    have to point at `release.yml` (recreate subharness's) and the main release workflow would hold
    publish rights.
 
@@ -123,8 +130,16 @@ plus whatever that trial shows it needs.
 
 ### Reusable workflows (CI repo)
 
-- `plugin-npm-relay.yml`: the body of today's relay job. Input: `publish-workflow` (default
-  `npm-publish.yml`). Caller grants `actions: write`, `contents: read`.
+- No relay (the user, 2026-12-06). subharness's `npm-relay.yml` watched `release` finish
+  (`workflow_run`), looked up the tag and dispatched `npm-publish.yml`; it existed because the
+  shared release workflow was not to change during a one-repo trial. Instead, `plugin-release.yml`
+  gets a boolean input `npm-publish` (default false): after the tag and the GitHub Release exist,
+  in every release path (release commit pushed, manual run, tag pushed by hand), it dispatches
+  the caller's `npm-publish.yml` with `ref=refs/tags/vX.Y.Z`, in a job that holds only
+  `actions: write`. A failed dispatch is a warning (like the `check.yml` dispatch), not a failed
+  release; the fix is to run `npm-publish.yml` on the tag by hand. The dispatched run is a
+  top-level `npm-publish.yml` run on the tag, so the trusted publisher and the environment rule
+  are unchanged.
 - `plugin-npm-publish.yml`: today's `verify` and `publish` jobs, parameterized:
   inputs `package-dir`, `check-script`, `npm-version` (default the pinned `11.21.3`), `use-token`
   (boolean; the caller passes `${{ vars.USE_TOKEN == '1' }}`). The publish job keeps
@@ -145,8 +160,8 @@ plus whatever that trial shows it needs.
 Written by `scripts/generate.ts` only when `npm` is set, with the same header style as the other
 callers ("Generated from plugin.config.json ... don't edit by hand"):
 
-- `.github/workflows/npm-relay.yml`: `on: workflow_run: workflows: [release]`; calls
-  `plugin-npm-relay.yml`.
+- `.github/workflows/release.yml` (already generated): passes `npm-publish: true` when `npm` is
+  set. Its job already grants `actions: write`.
 - `.github/workflows/npm-publish.yml`: `on: workflow_dispatch`; one job with a static
   `strategy.matrix.include` (one item per entry, written by the generator) and `fail-fast: false`,
   so one package's failure doesn't cancel the others and "Re-run failed jobs" retries only it;
@@ -203,15 +218,16 @@ stay out of `FIXED_OUTPUTS` / `ownedOnDisk()`. AGENTS.md says to delete them by 
 
 ### Rollout (template-shared files change in the template first)
 
-1. CI repo: the three reusable workflows, `ci/npm-readme.mjs` and tests; its self-test covers
+1. CI repo: the two new reusable workflows, the `npm-publish` input of `plugin-release.yml`, `ci/npm-readme.mjs` and tests; its self-test covers
    them as far as it can without publishing. PR; the user merges.
 2. Template: `types.ts`, `generate.ts`, `build.ts --check`, `release.sh`, `.tests/build.test.ts`
    (config block on and off, rejection of `"."`, each check failure), AGENTS.md section. The
    template itself has no `npm` block. PR; the user merges.
 3. subharness: apply the template files with the drift script; add the `npm` block; delete the
-   hand-written workflows (now generated), `mcp/scripts/npm-readme.mjs` and its types and tests,
+   hand-written workflows (now generated) and `npm-relay.yml` (gone; it must go in the same PR,
+   or a release would dispatch `npm-publish.yml` twice), `mcp/scripts/npm-readme.mjs` and its types and tests,
    the version checks in `scripts/ci.sh`, and the version lines in `release-extra.sh`. Generated
-   callers keep the names `npm-relay.yml`, `npm-publish.yml`, `mcp-registry.yml`. PR; the user
+   callers keep the names `npm-publish.yml` and `mcp-registry.yml`. PR; the user
    merges.
 4. Verify on subharness after the merge:
    - Dispatch `mcp-registry.yml`: the check job reports "in sync" for 0.3.0 (no publish).

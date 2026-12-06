@@ -10,8 +10,8 @@ They work (v0.3.0 shipped through them). Fold them into the shared CI and the te
 plugin made from the template gets them from a few lines of `plugin.config.json`.
 
 Why now: the user also wants to publish opencode plugins later, and opencode plugins *are* npm
-packages (the root package with an `exports` map, which the generator already writes when
-`harnesses.opencode` is on). Pi packages are similar (`pi` key, `pi-package` keyword). So the npm
+packages: the root `package.json`, which the generator always writes, gets an `exports` map
+when `harnesses.opencode` is on. Pi packages are similar (`pi` key, `pi-package` keyword). So the npm
 plumbing should not assume "the package is an MCP server in `mcp/`".
 
 Scope decision (the user, 2026-12-06): build only the role that has been tried, the MCP server
@@ -98,6 +98,10 @@ New optional block in `plugin.config.json` (type `NpmConfig` in `scripts/types.t
   `server.json`.
 - `checkScript` (optional): an npm script in the package that the verify job runs after
   `npm ci --ignore-scripts` (subharness: `bundle:check`). Omitted = none.
+- Contract (my call): the published contents are what is committed in `dir`; the publish job runs
+  no install and no build. A package with a build step commits its output, and `checkScript` must
+  prove that output is current. Building at publish time is out of scope (the root-package trial
+  may need it).
 - The npm package name is read from `<dir>/package.json` at generate time; it is not repeated in
   the config.
 
@@ -115,9 +119,12 @@ plus whatever that trial shows it needs.
 - `plugin-mcp-registry.yml`: today's `check` and `publish` jobs. Inputs `mcp-name`, `npm-package`,
   `package-dir`, `publisher-version` (default `v1.8.21`). All of PR #9's checks kept verbatim except
   that names and paths come from inputs.
-- `ci/npm-readme.mjs` (shared script, fetched like the release scripts): today's
-  `mcp/scripts/npm-readme.mjs` with the repo URL and output folder as arguments
-  (`node npm-readme.mjs <repo-url> <package-dir> <tag>`), plus its unit tests in the CI repo.
+- `ci/npm-readme.mjs` (shared script, fetched from `job.workflow_repository` at `job.workflow_sha`
+  like the release scripts, so the publish job runs no script from the plugin repo while holding
+  credentials): based on `mcp/scripts/npm-readme.mjs`, which today hard-codes the repo URL and
+  computes `<root>/mcp/README.md` from its own location. The shared one takes
+  `node npm-readme.mjs <repo-url> <repo-root> <package-dir> <tag>` and reads `<repo-root>/README.md`,
+  writes `<repo-root>/<package-dir>/README.md`. Its link-rewrite unit tests move with it.
 - Inputs are passed to shell steps through `env:`, never interpolated into `run:`.
 
 ### Generated callers (template generator)
@@ -131,19 +138,25 @@ callers ("Generated from plugin.config.json ... don't edit by hand"):
   `id-token: write`; calls `plugin-npm-publish.yml` with `package-dir`, `check-script`,
   `use-token`. File name fixed (trusted publisher).
 - `.github/workflows/mcp-registry.yml` (only with `registry`): `schedule: "17 */6 * * *"` and
-  `workflow_dispatch`; calls `plugin-mcp-registry.yml` with `mcp-name`, `npm-package` (read from
-  `<dir>/package.json`), `package-dir`.
+  `workflow_dispatch`; job grants `contents: read`, `id-token: write` (registry OIDC login; a called
+  workflow can only narrow permissions); calls `plugin-mcp-registry.yml` with `mcp-name`,
+  `npm-package` (read from `<dir>/package.json`), `package-dir`. `server.json` is always at the repo
+  root (my call; no input for its path).
 
-When `npm` is removed from the config, the generator stops writing these (and `--check` reports
-the stale files, like other generated files it no longer owns, if it already does that; otherwise
-document deleting them).
+Like `notify-marketplace.yml` (my call, following that precedent), these callers are written while
+their config is set and never deleted by the generator, so a hand-kept copy is never lost. They
+stay out of `FIXED_OUTPUTS` / `ownedOnDisk()`. AGENTS.md says to delete them by hand when `npm`
+(or `registry`) is removed.
 
 ### Version sync and checks (template-shared)
 
 - `scripts/release.sh`: after the generator and before `release-extra.sh`, when `npm` is set:
   `npm version X.Y.Z --no-git-tag-version --allow-same-version` in `<dir>` (updates the lockfile),
   and with `registry`, set `.version` and `.packages[].version` in `server.json`.
-- `scripts/build.ts --check` (run by `scripts/ci.sh` and `check.yml`) fails, with the fix command,
+- `scripts/build.ts --check` fails (only under `--check`: `release.sh` runs the generator in write
+  mode before the sync, so write mode must not fail on these). Every plugin's `scripts/ci.sh` starts
+  with the template's three checks, including `node scripts/build.ts --check`, and `check.yml`
+  runs `ci.sh`. It fails, with the fix command,
   when: `<dir>/package.json` version != config version; with `registry`: `<dir>/package.json`
   `mcpName` != `registry`, `server.json` `name` != `registry`, any `server.json` version != config
   version, `packages[0].identifier` != the package name, or `repository.subfolder` != `dir`.
@@ -181,12 +194,13 @@ document deleting them).
    the version checks in `scripts/ci.sh`, and the version lines in `release-extra.sh`. Generated
    callers keep the names `npm-relay.yml`, `npm-publish.yml`, `mcp-registry.yml`. PR; the user
    merges.
-4. Verify on subharness after the merge, with the user's go-ahead:
-   - Dispatch `mcp-registry.yml`: the check job reports "in sync" for 0.3.0.
-   - Dispatch `npm-publish.yml` on tag `v0.3.0`: verify passes; publish passes the environment
-     wait and authenticates through OIDC, then npm refuses the existing version. A version refusal
-     (E403 "cannot publish over") proves the caller-name trust works; ENEEDAUTH means it does not.
-   - The real proof is the next release (0.3.1 or later), when the user asks for one.
+4. Verify on subharness after the merge:
+   - Dispatch `mcp-registry.yml`: the check job reports "in sync" for 0.3.0 (no publish).
+   - No re-publish attempt of v0.3.0 (my call): it is unknown whether `npm stage publish` refuses an
+     existing version at stage time or leaves a pending staged item, so it proves nothing safely.
+   - The real proof of OIDC through the reusable workflow is the next release (0.3.1 or later),
+     when the user asks for one. If it fails with ENEEDAUTH, nothing is published; fix and
+     re-dispatch `npm-publish.yml` on the tag.
 
 ## Left to the builder
 
@@ -203,4 +217,7 @@ document deleting them).
 - `server.json` checked, not generated.
 - Version sync in `release.sh` + check in `build.ts --check` (moved out of subharness's scripts).
 - `use-token` passed as an input rather than relying on `vars` inside the called workflow.
-- The v0.3.0 re-publish attempt as the OIDC smoke test.
+- No v0.3.0 re-publish smoke test; the next real release is the proof.
+- Generated npm callers are never deleted by the generator (the `notify-marketplace.yml` precedent).
+- Publish contents are the committed `dir`; no build at publish time.
+- `server.json` fixed at the repo root.

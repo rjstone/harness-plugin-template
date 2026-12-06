@@ -140,6 +140,23 @@ plus whatever that trial shows it needs.
   release; the fix is to run `npm-publish.yml` on the tag by hand. The dispatched run is a
   top-level `npm-publish.yml` run on the tag, so the trusted publisher and the environment rule
   are unchanged.
+- Release gate (the user, 2026-12-06). Today nothing gates a release on the repo's checks: on a
+  manual run, `plan` runs `scripts/release.sh` (which may rebuild a bundle in `release-extra.sh`)
+  and `push` commits and tags the result unchecked; a pushed release commit's own `check.yml` runs
+  beside the release, not before it. With npm publishing chained to the release, that matters
+  more. So `plan` runs `bash scripts/ci.sh` on the tree it is about to release, before anything is
+  committed, tagged or published: in every path (release commit, manual run after `release.sh`,
+  hand-pushed tag), and skipped with a notice when the repo has no `scripts/ci.sh` (as
+  `plugin-check.yml` does). It runs under `plan`'s existing rules (read-only token, no secrets,
+  Node 22, public npm registry, the job's 15-minute limit) with `CI_BASE_SHA` and `CI_BADGES`
+  unset, which `ci.sh` must already tolerate. A failure fails `plan`, so `push`, `publish`,
+  `start-check`, the npm dispatch and `notify` don't run. `claude plugin validate` stays in
+  `check.yml` only (it needs the Claude CLI).
+- `start-check` stays: it is not a gate. A manual run's release commit is pushed with
+  `GITHUB_TOKEN`, so its `check.yml` never starts by itself, and `main`'s newest commit would have
+  no check status and stale badges. Its comment in `plugin-release.yml` is rewritten to say so
+  plainly, starting "start-check, for the status and badges: ..." (the user, 2026-12-06: the
+  purpose of the non-gating run was not obvious).
 - `plugin-npm-publish.yml`: today's `verify` and `publish` jobs, parameterized:
   inputs `package-dir`, `check-script`, `npm-version` (default the pinned `11.21.3`), `use-token`
   (boolean; the caller passes `${{ vars.USE_TOKEN == '1' }}`). The publish job keeps
@@ -218,7 +235,8 @@ stay out of `FIXED_OUTPUTS` / `ownedOnDisk()`. AGENTS.md says to delete them by 
 
 ### Rollout (template-shared files change in the template first)
 
-1. CI repo: the two new reusable workflows, the `npm-publish` input of `plugin-release.yml`, `ci/npm-readme.mjs` and tests; its self-test covers
+1. CI repo: the two new reusable workflows; in `plugin-release.yml` the `npm-publish` input, the
+   `ci.sh` gate in `plan` and the `start-check` comment; `ci/npm-readme.mjs` and tests; its self-test covers
    them as far as it can without publishing. PR; the user merges.
 2. Template: `types.ts`, `generate.ts`, `build.ts --check`, `release.sh`, `.tests/build.test.ts`
    (config block on and off, rejection of `"."`, each check failure), AGENTS.md section. The
